@@ -1,4 +1,3 @@
-
 package app.mplayer
 
 import android.net.Uri
@@ -10,7 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 
@@ -29,17 +31,15 @@ private val Purple = Color(0xFFBB86FC)
 private val TextColor = Color(0xFFF5F0FF)
 
 class MainActivity : ComponentActivity() {
-
     private lateinit var player: ExoPlayer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         player = ExoPlayer.Builder(this).build()
-
-        setContent {
-            MPlayerApp(player)
-        }
+        setContent { MPlayerApp(player) }
     }
 
     override fun onDestroy() {
@@ -50,16 +50,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MPlayerApp(player: ExoPlayer) {
-
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSong by remember { mutableStateOf("Nothing playing") }
     var isPlaying by remember { mutableStateOf(false) }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let {
-            selectedSong = it.lastPathSegment ?: "Selected audio"
+            selectedSong = it.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
             player.setMediaItem(MediaItem.fromUri(it))
             player.prepare()
             player.play()
@@ -74,86 +71,63 @@ fun MPlayerApp(player: ExoPlayer) {
             primary = Purple
         )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Background)
-                .padding(20.dp)
-        ) {
-
-            Text(
-                text = "MPlayer",
-                color = TextColor,
-                fontSize = 30.sp
-            )
-
-            Text(
-                text = "Your music. Your atmosphere.",
-                color = Color.Gray,
-                fontSize = 13.sp
-            )
-
-            Spacer(modifier = Modifier.height(30.dp))
-
-            when (selectedTab) {
-
-                0 -> HomeScreen(
-                    selectedSong = selectedSong,
-                    isPlaying = isPlaying,
-                    onPlay = {
-                        if (isPlaying) {
-                            player.pause()
-                        } else {
-                            player.play()
-                        }
-                        isPlaying = !isPlaying
-                    },
-                    onOpen = {
-                        picker.launch(arrayOf("audio/*"))
-                    }
-                )
-
-                1 -> LibraryScreen(
-                    onOpen = {
-                        picker.launch(arrayOf("audio/*"))
-                    }
-                )
-
-                else -> PluginsScreen()
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = SurfaceDark,
+                    contentColor = Purple,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                        label = { Text("Home") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = "Library") },
+                        label = { Text("Library") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Filled.Extension, contentDescription = "Plugins") },
+                        label = { Text("Plugins") }
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            NavigationBar(
-                containerColor = SurfaceDark,
-                contentColor = Purple
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 20.dp, bottom = 24.dp)
             ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(Icons.Filled.Home, contentDescription = "Home")
-                    },
-                    label = { Text("Home") }
-                )
+                Text("MPlayer", color = TextColor, fontSize = 30.sp, lineHeight = 36.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Your music. Your atmosphere.", color = Color.Gray, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(30.dp))
 
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(Icons.Filled.LibraryMusic, contentDescription = "Library")
-                    },
-                    label = { Text("Library") }
-                )
-
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        Icon(Icons.Filled.Extension, contentDescription = "Plugins")
-                    },
-                    label = { Text("Plugins") }
-                )
+                when (selectedTab) {
+                    0 -> HomeScreen(
+                        selectedSong = selectedSong,
+                        isPlaying = isPlaying,
+                        onPlay = {
+                            if (isPlaying) player.pause() else player.play()
+                            isPlaying = !isPlaying
+                        },
+                        onOpen = { picker.launch(arrayOf("audio/*")) }
+                    )
+                    1 -> LibraryScreen(onOpen = { picker.launch(arrayOf("audio/*")) })
+                    else -> PluginsScreen()
+                }
             }
         }
     }
@@ -166,53 +140,22 @@ fun HomeScreen(
     onPlay: () -> Unit,
     onOpen: () -> Unit
 ) {
-    Column {
-
-        Text(
-            text = "Welcome back",
-            color = TextColor,
-            fontSize = 24.sp
-        )
-
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Welcome back", color = TextColor, fontSize = 24.sp)
         Spacer(modifier = Modifier.height(20.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = SurfaceDark
-            )
+            colors = CardDefaults.cardColors(containerColor = SurfaceDark)
         ) {
-            Column(
-                modifier = Modifier.padding(22.dp)
-            ) {
-
-                Icon(
-                    Icons.Filled.Album,
-                    contentDescription = null,
-                    tint = Purple,
-                    modifier = Modifier.size(55.dp)
-                )
-
+            Column(modifier = Modifier.fillMaxWidth().padding(22.dp)) {
+                Icon(Icons.Filled.Album, contentDescription = null, tint = Purple, modifier = Modifier.size(55.dp))
                 Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = "Now Playing",
-                    color = Purple,
-                    fontSize = 14.sp
-                )
-
-                Text(
-                    text = selectedSong,
-                    color = TextColor,
-                    fontSize = 20.sp
-                )
-
+                Text("Now Playing", color = Purple, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(selectedSong, color = TextColor, fontSize = 20.sp, lineHeight = 26.sp)
                 Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     FilledIconButton(
                         onClick = onPlay,
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -221,44 +164,24 @@ fun HomeScreen(
                         )
                     ) {
                         Icon(
-                            if (isPlaying) Icons.Filled.Pause
-                            else Icons.Filled.PlayArrow,
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = "Play or pause"
                         )
                     }
-
                     Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = if (isPlaying) "Playing" else "Paused",
-                        color = Color.Gray
-                    )
+                    Text(if (isPlaying) "Playing" else "Paused", color = Color.Gray)
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(25.dp))
-
-        Text(
-            text = "Your music",
-            color = TextColor,
-            fontSize = 21.sp
-        )
-
+        Text("Your music", color = TextColor, fontSize = 21.sp)
         Spacer(modifier = Modifier.height(12.dp))
-
         Button(
             onClick = onOpen,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Purple,
-                contentColor = Background
-            ),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Background),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Icon(
-                Icons.Filled.FolderOpen,
-                contentDescription = null
-            )
+            Icon(Icons.Filled.FolderOpen, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Open audio file")
         }
@@ -267,40 +190,21 @@ fun HomeScreen(
 
 @Composable
 fun LibraryScreen(onOpen: () -> Unit) {
-    Column {
-        Text(
-            text = "Your Library",
-            color = TextColor,
-            fontSize = 25.sp
-        )
-
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Your Library", color = TextColor, fontSize = 25.sp)
         Spacer(modifier = Modifier.height(20.dp))
-
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpen() },
-            colors = CardDefaults.cardColors(
-                containerColor = SurfaceDark
-            ),
+            modifier = Modifier.fillMaxWidth().clickable { onOpen() },
+            colors = CardDefaults.cardColors(containerColor = SurfaceDark),
             shape = RoundedCornerShape(22.dp)
         ) {
             Row(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Filled.LibraryMusic,
-                    contentDescription = null,
-                    tint = Purple
-                )
-
+                Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = Purple)
                 Spacer(modifier = Modifier.width(15.dp))
-
-                Text(
-                    "Import local music",
-                    color = TextColor
-                )
+                Text("Import local music", color = TextColor)
             }
         }
     }
@@ -308,40 +212,19 @@ fun LibraryScreen(onOpen: () -> Unit) {
 
 @Composable
 fun PluginsScreen() {
-    Column {
-        Text(
-            text = "Plugins",
-            color = TextColor,
-            fontSize = 25.sp
-        )
-
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Plugins", color = TextColor, fontSize = 25.sp)
         Spacer(modifier = Modifier.height(20.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = SurfaceDark
-            ),
+            colors = CardDefaults.cardColors(containerColor = SurfaceDark),
             shape = RoundedCornerShape(22.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp)
-            ) {
-                Icon(
-                    Icons.Filled.Extension,
-                    contentDescription = null,
-                    tint = Purple,
-                    modifier = Modifier.size(35.dp)
-                )
-
+            Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                Icon(Icons.Filled.Extension, contentDescription = null, tint = Purple, modifier = Modifier.size(35.dp))
                 Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    "Plugin system",
-                    color = TextColor,
-                    fontSize = 18.sp
-                )
-
+                Text("Plugin system", color = TextColor, fontSize = 18.sp)
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     "Plugin catalog and .mplugin import are coming soon.",
                     color = Color.Gray,
