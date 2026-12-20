@@ -333,7 +333,7 @@ fun MPlayerApp(player: ExoPlayer) {
 }
 
 @Composable
-fun HomeScreen,
+fun HomeScreen(
     selectedSong: String,
     isPlaying: Boolean,
     cover: Bitmap?,
