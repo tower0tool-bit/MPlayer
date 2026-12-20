@@ -7,9 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,7 +24,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 
 private val Background = Color(0xFF08070D)
-private val Surface = Color(0xFF17141F)
+private val SurfaceDark = Color(0xFF17141F)
 private val Purple = Color(0xFFBB86FC)
 private val TextColor = Color(0xFFF5F0FF)
 
@@ -73,7 +70,7 @@ fun MPlayerApp(player: ExoPlayer) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = Background,
-            surface = Surface,
+            surface = SurfaceDark,
             primary = Purple
         )
     ) {
@@ -98,43 +95,37 @@ fun MPlayerApp(player: ExoPlayer) {
 
             Spacer(modifier = Modifier.height(30.dp))
 
-            AnimatedVisibility(
-                visible = true,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                when (selectedTab) {
+            when (selectedTab) {
 
-                    0 -> HomeScreen(
-                        selectedSong = selectedSong,
-                        isPlaying = isPlaying,
-                        onPlay = {
-                            if (isPlaying) {
-                                player.pause()
-                            } else {
-                                player.play()
-                            }
-                            isPlaying = !isPlaying
-                        },
-                        onOpen = {
-                            picker.launch(arrayOf("audio/*"))
+                0 -> HomeScreen(
+                    selectedSong = selectedSong,
+                    isPlaying = isPlaying,
+                    onPlay = {
+                        if (isPlaying) {
+                            player.pause()
+                        } else {
+                            player.play()
                         }
-                    )
+                        isPlaying = !isPlaying
+                    },
+                    onOpen = {
+                        picker.launch(arrayOf("audio/*"))
+                    }
+                )
 
-                    1 -> LibraryScreen(
-                        onOpen = {
-                            picker.launch(arrayOf("audio/*"))
-                        }
-                    )
+                1 -> LibraryScreen(
+                    onOpen = {
+                        picker.launch(arrayOf("audio/*"))
+                    }
+                )
 
-                    else -> PluginsScreen()
-                }
+                else -> PluginsScreen()
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
             NavigationBar(
-                containerColor = Surface,
+                containerColor = SurfaceDark,
                 contentColor = Purple
             ) {
                 NavigationBarItem(
@@ -189,7 +180,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Surface
+                containerColor = SurfaceDark
             )
         ) {
             Column(
@@ -290,7 +281,7 @@ fun LibraryScreen(onOpen: () -> Unit) {
                 .fillMaxWidth()
                 .clickable { onOpen() },
             colors = CardDefaults.cardColors(
-                containerColor = Surface
+                containerColor = SurfaceDark
             ),
             shape = RoundedCornerShape(22.dp)
         ) {
@@ -329,7 +320,7 @@ fun PluginsScreen() {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = Surface
+                containerColor = SurfaceDark
             ),
             shape = RoundedCornerShape(22.dp)
         ) {
