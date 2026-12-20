@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +46,7 @@ import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -74,6 +77,8 @@ class MainActivity : ComponentActivity() {
 fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    val preferences = remember { context.getSharedPreferences("mplayer_tracks", android.content.Context.MODE_PRIVATE) }
+    var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf("Nothing playing") }
     var isPlaying by remember { mutableStateOf(false) }
     var isNowPlaying by remember { mutableStateOf(false) }
@@ -87,6 +92,21 @@ fun MPlayerApp(player: ExoPlayer) {
         )
     }
     val visualizerLevels = remember { mutableStateListOf<Float>().apply { repeat(32) { add(0f) } } }
+    var audioSessionId by remember { mutableIntStateOf(player.audioSessionId) }
+    val tabScope = rememberCoroutineScope()
+    val tabShade = remember { Animatable(0f) }
+    var tabTransitionVisible by remember { mutableStateOf(false) }
+
+    fun switchTab(tab: Int) {
+        if (tab == selectedTab || tabTransitionVisible) return
+        tabScope.launch {
+            tabTransitionVisible = true
+            tabShade.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+            selectedTab = tab
+            tabShade.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+            tabTransitionVisible = false
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -94,19 +114,22 @@ fun MPlayerApp(player: ExoPlayer) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { audioUri ->
+            selectedUri = audioUri.toString()
             var retriever: MediaMetadataRetriever? = null
             try {
                 retriever = MediaMetadataRetriever()
                 retriever.setDataSource(context, audioUri)
                 val embedded = retriever.embeddedPicture
                 coverBitmap = embedded?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                selectedSong = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                val metadataTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     ?.takeIf { it.isNotBlank() }
                     ?: audioUri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
                     ?: "Selected audio"
+                selectedSong = preferences.getString("title_${audioUri}", metadataTitle) ?: metadataTitle
             } catch (_: Exception) {
                 coverBitmap = null
-                selectedSong = audioUri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
+                val metadataTitle = audioUri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
+                selectedSong = preferences.getString("title_${audioUri}", metadataTitle) ?: metadataTitle
             } finally {
                 try { retriever?.release() } catch (_: Exception) {}
             }
@@ -121,12 +144,19 @@ fun MPlayerApp(player: ExoPlayer) {
         }
     }
 
-    DisposableEffect(player, hasRecordPermission) {
+    LaunchedEffect(player) {
+        while (true) {
+            audioSessionId = player.audioSessionId
+            delay(250)
+        }
+    }
+
+    DisposableEffect(player, hasRecordPermission, audioSessionId) {
         var visualizer: Visualizer? = null
-        if (hasRecordPermission && player.audioSessionId != 0) {
+        if (hasRecordPermission && audioSessionId != 0) {
             try {
                 @Suppress("DEPRECATION")
-                val effect = Visualizer(player.audioSessionId)
+                val effect = Visualizer(audioSessionId)
                 @Suppress("DEPRECATION")
                 val captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
                 effect.captureSize = captureSize
@@ -211,19 +241,19 @@ fun MPlayerApp(player: ExoPlayer) {
                     ) {
                         NavigationBarItem(
                             selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
+                            onClick = { switchTab(0) },
                             icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
                             label = { Text("Home") }
                         )
                         NavigationBarItem(
                             selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
+                            onClick = { switchTab(1) },
                             icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = "Library") },
                             label = { Text("Library") }
                         )
                         NavigationBarItem(
                             selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
+                            onClick = { switchTab(2) },
                             icon = { Icon(Icons.Filled.Extension, contentDescription = "Plugins") },
                             label = { Text("Plugins") }
                         )
@@ -250,7 +280,10 @@ fun MPlayerApp(player: ExoPlayer) {
                             isPlaying = player.isPlaying
                         },
                         onSeek = { player.seekTo(it) },
-                        onRename = { selectedSong = it }
+                        onRename = {
+                            selectedSong = it
+                            selectedUri?.let { uri -> preferences.edit().putString("title_${uri}", it).apply() }
+                        }
                     )
                 } else {
                     Column(
@@ -291,13 +324,16 @@ fun MPlayerApp(player: ExoPlayer) {
                         }
                     }
                 }
+                if (tabTransitionVisible) {
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = tabShade.value)))
+                }
             }
         }
     }
 }
 
 @Composable
-fun HomeScreen(
+fun HomeScreen,
     selectedSong: String,
     isPlaying: Boolean,
     cover: Bitmap?,
