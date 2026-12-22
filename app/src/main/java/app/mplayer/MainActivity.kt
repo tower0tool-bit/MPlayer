@@ -460,20 +460,19 @@ private fun HomeScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                     Text(tr(lang, "favoritesEmpty"), color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(18.dp))
                 }
-            } else {
-                items(favorites, key = { it.uri }) { track ->
-                    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenFavorite(track) },
-                        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = Accent) }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist.ifBlank { tr(lang, "localFile") }, color = Muted, fontSize = 12.sp, maxLines = 1)
-                            }
-                            IconButton(onClick = { onRemoveFavorite(track) }) { Icon(Icons.Filled.Favorite, null, tint = Accent) }
-                        }
+            }
+        }
+        items(favorites, key = { it.uri }) { track ->
+            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenFavorite(track) },
+                colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = Accent) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track.artist.ifBlank { tr(lang, "localFile") }, color = Muted, fontSize = 12.sp, maxLines = 1)
                     }
+                    IconButton(onClick = { onRemoveFavorite(track) }) { Icon(Icons.Filled.Favorite, null, tint = Accent) }
                 }
             }
         }
