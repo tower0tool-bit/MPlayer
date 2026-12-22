@@ -5,12 +5,14 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
 
 /**
- * Owns first-party Android audio effects for the current ExoPlayer audio session.
- * Effects are enabled only when the matching plugin is installed and activated.
+ * Applies real Android audio effects to the active ExoPlayer audio session.
+ * Band values are expressed in millibels, as required by Android Equalizer.
  */
 class AudioEffectsController(
     audioSessionId: Int,
-    enabledPlugins: Set<String>
+    bandLevels: List<Int>,
+    bassStrength: Int,
+    stereoStrength: Int
 ) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -18,43 +20,28 @@ class AudioEffectsController(
 
     init {
         if (audioSessionId > 0) {
-        if ("equalizer_pro" in enabledPlugins) {
             runCatching {
                 equalizer = Equalizer(0, audioSessionId).apply {
                     val range = bandLevelRange
                     for (band in 0 until numberOfBands.toInt()) {
-                        val frequencyHz = getCenterFreq(band.toShort()).toInt()
-                        val presetLevel = when {
-                            frequencyHz < 150_000 -> 450
-                            frequencyHz < 400_000 -> 250
-                            frequencyHz > 8_000_000 -> 300
-                            frequencyHz > 4_000_000 -> 150
-                            else -> 0
-                        }
-                        setBandLevel(band.toShort(), presetLevel.toShort().coerceIn(range[0], range[1]))
+                        val value = bandLevels.getOrElse(band) { 0 }
+                        setBandLevel(band.toShort(), value.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
                     }
                     enabled = true
                 }
             }
-        }
-
-        if ("bass_booster" in enabledPlugins) {
-            runCatching {
+            if (bassStrength > 0) runCatching {
                 bassBoost = BassBoost(0, audioSessionId).apply {
-                    setStrength(650.toShort())
+                    setStrength(bassStrength.coerceIn(0, 1000).toShort())
                     enabled = true
                 }
             }
-        }
-
-        if ("stereo_enhancer" in enabledPlugins) {
-            runCatching {
+            if (stereoStrength > 0) runCatching {
                 virtualizer = Virtualizer(0, audioSessionId).apply {
-                    setStrength(550.toShort())
+                    setStrength(stereoStrength.coerceIn(0, 1000).toShort())
                     enabled = true
                 }
             }
-        }
         }
     }
 
