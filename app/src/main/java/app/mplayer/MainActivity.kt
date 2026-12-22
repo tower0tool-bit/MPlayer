@@ -61,7 +61,10 @@ import kotlin.math.sqrt
 private val Bg = Color(0xFF0D0A14)
 private val Panel = Color(0xFF1A1524)
 private val Panel2 = Color(0xFF282035)
-private val Accent = Color(0xFFB36BFF)
+private var Accent by mutableStateOf(Color(0xFFB36BFF))
+private var AppGradient by mutableStateOf<androidx.compose.ui.graphics.Brush?>(null)
+private val ThemeColors = listOf(Color(0xFFFF4D4D), Color(0xFFFF8A32), Color(0xFFFFD43B), Color(0xFF65D66E), Color(0xFF35C9B5), Color(0xFF3995FF), Color(0xFF655BFF), Color(0xFFB36BFF))
+private val ThemeGradients = listOf(listOf(Color(0xFF24123D), Color(0xFF7B2CBF)), listOf(Color(0xFF071B35), Color(0xFF1769AA)), listOf(Color(0xFF321018), Color(0xFFB8324A)), listOf(Color(0xFF102B22), Color(0xFF26966A)), listOf(Color(0xFF2D1B0B), Color(0xFFC07832)), listOf(Color(0xFF17152F), Color(0xFF5750A5)), listOf(Color(0xFF30152E), Color(0xFFB34F9B)), listOf(Color(0xFF092C32), Color(0xFF2795A3)), listOf(Color(0xFF252525), Color(0xFF777777)), listOf(Color(0xFF3A2414), Color(0xFFB79B64)))
 private val MainText = Color(0xFFF5F5F5)
 private val Muted = Color(0xFFB9AEC9)
 
@@ -162,6 +165,12 @@ fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
+    var visualEffect by remember { mutableStateOf(prefs.getString("visual_effect", "none") ?: "none") }
+    LaunchedEffect(Unit) {
+        Accent = ThemeColors[prefs.getInt("theme_color_index", 7).coerceIn(0, ThemeColors.lastIndex)]
+        val gradientIndex = prefs.getInt("theme_gradient_index", -1)
+        AppGradient = if (gradientIndex in ThemeGradients.indices) androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[gradientIndex]) else null
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf(tr(language, "noTrack")) }
@@ -328,8 +337,8 @@ fun MPlayerApp(player: ExoPlayer) {
         onBackground = MainText, onSurface = MainText
     )) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Bg,
+            modifier = Modifier.fillMaxSize().background(AppGradient ?: androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Bg, Bg))),
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!isNowPlaying) {
@@ -422,10 +431,14 @@ fun MPlayerApp(player: ExoPlayer) {
                             else -> SettingsScreen(language, context, onLanguage = {
                                 language = it
                                 prefs.edit().putString("language", it).apply()
+                            }, visualEffect = visualEffect, onEffectChange = {
+                                visualEffect = it
+                                prefs.edit().putString("visual_effect", it).apply()
                             })
                         }
                     }
                 }
+                WeatherEffectsOverlay(visualEffect)
             }
         }
     }
