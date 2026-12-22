@@ -1,1 +1,11 @@
-{"id":"bass_booster","version":"1.0.0","type":"native_feature","feature":"bass_boost"}
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "bass_booster",
+  "name": "Bass Booster",
+  "version": "2.0.0",
+  "feature": "bass_boost",
+  "description": "Enables Android BassBoost on the active player session. Strength is controlled in Equalizer settings.",
+  "capabilities": ["audio.bass_boost"],
+  "settings": {"strengthMin": 0, "strengthMax": 1000}
+}
