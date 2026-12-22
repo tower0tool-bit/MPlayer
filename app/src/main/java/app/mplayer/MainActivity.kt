@@ -424,18 +424,18 @@ private fun HomeScreen(
         }
         item {
             Card(
-                modifier = Modifier.fillMaxWidth().clickable { if (hasTrack) onOpenPlayer() else onImport() },
+                modifier = Modifier.fillMaxWidth().clickable { if (hasTrack) onOpenPlayer() },
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF21182E))
             ) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
                     Text(tr(lang, "recent").uppercase(), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(16.dp))
+                    Text(tr(lang, "lastPlayed"), color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(5.dp))
                     Text((if (lastPlayedTitle.isNotBlank()) lastPlayedTitle else tr(lang, "noTrack")),
                         color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
-                    Spacer(Modifier.height(5.dp))
-                    Text(tr(lang, "lastPlayed"), color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CoverArt(cover, Modifier.size(82.dp), 15.dp)
@@ -444,7 +444,7 @@ private fun HomeScreen(
                             Text(if (hasTrack) title else tr(lang, "noTrack"), color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(if (hasTrack && artist.isNotBlank()) artist else tr(lang, "chooseTrack"), color = Muted, fontSize = 13.sp, maxLines = 2)
                         }
-                        FilledIconButton(onClick = { if (hasTrack) onToggle() else onImport() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent, contentColor = Color.White)) {
+                        FilledIconButton(onClick = { if (hasTrack) onToggle() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent, contentColor = Color.White)) {
                             Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null)
                         }
                     }
