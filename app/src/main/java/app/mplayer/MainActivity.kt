@@ -3,6 +3,8 @@ package app.mplayer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.MediaStore
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -51,12 +53,12 @@ import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.sqrt
 
-private val Bg = Color(0xFF121212)
-private val Panel = Color(0xFF202020)
-private val Panel2 = Color(0xFF292929)
-private val Accent = Color(0xFFFF5500)
+private val Bg = Color(0xFF0D0A14)
+private val Panel = Color(0xFF1A1524)
+private val Panel2 = Color(0xFF282035)
+private val Accent = Color(0xFFB36BFF)
 private val MainText = Color(0xFFF5F5F5)
-private val Muted = Color(0xFFAAAAAA)
+private val Muted = Color(0xFFB9AEC9)
 
 private fun tr(lang: String, key: String): String {
     val ru = lang == "ru"
@@ -102,6 +104,27 @@ private fun tr(lang: String, key: String): String {
     }
 }
 
+private data class AudioTrack(val uri: String, val title: String, val artist: String)
+
+private fun readDeviceTracks(context: android.content.Context): List<AudioTrack> {
+    val tracks = mutableListOf<AudioTrack>()
+    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.IS_MUSIC)
+    context.contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+        val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+        val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idCol)
+            val uri = android.content.ContentUris.withAppendedId(collection, id).toString()
+            val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Unknown track"
+            val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
+            tracks.add(AudioTrack(uri, title, artist))
+        }
+    }
+    return tracks
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
 
@@ -137,9 +160,36 @@ fun MPlayerApp(player: ExoPlayer) {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var permission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val audioPermission = if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else Manifest.permission.READ_EXTERNAL_STORAGE
+    var audioPermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) }
+    var deviceTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    val audioPermissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> audioPermissionGranted = granted }
     val levels = remember { mutableStateListOf<Float>().apply { repeat(40) { add(0.02f) } } }
     var sessionId by remember { mutableIntStateOf(player.audioSessionId) }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permission = it }
+
+    LaunchedEffect(Unit) {
+        if (!audioPermissionGranted) audioPermissionRequest.launch(audioPermission)
+    }
+    LaunchedEffect(audioPermissionGranted) {
+        if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList())
+    }
+
+    fun playDeviceTrack(track: AudioTrack) {
+        val audio = Uri.parse(track.uri)
+        selectedUri = track.uri
+        selectedSong = track.title
+        artist = track.artist
+        var retriever: MediaMetadataRetriever? = null
+        try {
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(context, audio)
+            val bytes = retriever.embeddedPicture
+            cover = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        } catch (_: Exception) { cover = null } finally { try { retriever?.release() } catch (_: Exception) {} }
+        player.setMediaItem(MediaItem.fromUri(audio)); player.prepare(); player.play()
+        isPlaying = true; isNowPlaying = true
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { audio ->
@@ -287,9 +337,10 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onOpenPlayer = { if (selectedUri != null) isNowPlaying = true },
                                 onToggle = { if (player.isPlaying) player.pause() else player.play() })
-                            1 -> LibraryScreen(language, selectedUri != null, selectedSong, artist, cover,
+                            1 -> LibraryScreen(language, deviceTracks, selectedUri,
                                 onImport = { picker.launch(arrayOf("audio/*")) },
-                                onOpenPlayer = { isNowPlaying = true })
+                                onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
+                                onOpenTrack = { playDeviceTrack(it) })
                             2 -> PluginsScreen(language)
                             else -> SettingsScreen(language, onLanguage = {
                                 language = it
@@ -340,7 +391,7 @@ private fun HomeScreen(
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { if (hasTrack) onOpenPlayer() else onImport() },
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF24201E))
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF21182E))
             ) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
                     Text(tr(lang, "recent").uppercase(), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
@@ -397,28 +448,34 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun LibraryScreen(lang: String, hasTrack: Boolean, title: String, artist: String, cover: Bitmap?, onImport: () -> Unit, onOpenPlayer: () -> Unit) {
+private fun LibraryScreen(lang: String, tracks: List<AudioTrack>, currentUri: String?, onImport: () -> Unit, onScan: () -> Unit, onOpenTrack: (AudioTrack) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 24.dp)) {
-        ScreenHeader(tr(lang, "library"), tr(lang, "yourTracks"))
-        Spacer(Modifier.height(22.dp))
-        if (hasTrack) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).clickable { onOpenPlayer() }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                CoverArt(cover, Modifier.size(58.dp), 10.dp)
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(artist.ifBlank { tr(lang, "localFile") }, color = Muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Filled.PlayCircle, null, tint = Accent, modifier = Modifier.size(30.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { ScreenHeader(tr(lang, "library"), "${tracks.size} ${if (lang == "ru") "треков на устройстве" else "tracks on device"}") }
+            IconButton(onClick = onScan) { Icon(Icons.Filled.Refresh, if (lang == "ru") "Обновить" else "Refresh", tint = Accent) }
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onImport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent), shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (lang == "ru") "Добавить аудиофайл" else "Add audio file")
+        }
+        Spacer(Modifier.height(12.dp))
+        if (tracks.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (lang == "ru") "Музыка не найдена. Проверь разрешение и обнови список." else "No music found. Check permission and refresh.", color = Muted)
             }
         } else {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.LibraryMusic, null, tint = Accent, modifier = Modifier.size(54.dp))
-                    Spacer(Modifier.height(12.dp))
-                    Text(tr(lang, "tracksEmpty"), color = Muted)
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text(tr(lang, "import")) }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                items(tracks.size) { index ->
+                    val track = tracks[index]
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (track.uri == currentUri) Panel2 else Panel).clickable { onOpenTrack(track) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(Accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = Accent) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist.ifBlank { tr(lang, "localFile") }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                        }
+                        Icon(if (track.uri == currentUri) Icons.Filled.GraphicEq else Icons.Filled.PlayArrow, null, tint = Accent)
+                    }
                 }
             }
         }
@@ -557,7 +614,7 @@ private fun NowPlaying(
 
 @Composable
 private fun CoverArt(bitmap: Bitmap?, modifier: Modifier, radius: androidx.compose.ui.unit.Dp, large: Boolean = false) {
-    Box(modifier.clip(RoundedCornerShape(radius)).background(Color(0xFF30221D)), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(radius)).background(Color(0xFF302342)), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize())
         else Icon(Icons.Filled.GraphicEq, null, tint = Accent, modifier = Modifier.size(if (large) 92.dp else 30.dp))
     }
