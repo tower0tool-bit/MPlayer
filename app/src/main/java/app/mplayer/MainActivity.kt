@@ -342,7 +342,7 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
-                            2 -> PluginsScreen(language)
+                            2 -> PluginStoreScreen(language, context)
                             else -> SettingsScreen(language, onLanguage = {
                                 language = it
                                 prefs.edit().putString("language", it).apply()
