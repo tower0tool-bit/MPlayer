@@ -163,15 +163,15 @@ fun MPlayerApp(player: ExoPlayer) {
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
     var selectedTab by remember { mutableIntStateOf(0) }
-    // System Back never finishes the activity: close the player first, then return to Home.
-    BackHandler(enabled = true) {
-        if (isNowPlaying) isNowPlaying = false else if (selectedTab != 0) selectedTab = 0
-    }
     var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf(tr(language, "noTrack")) }
     var artist by remember { mutableStateOf("") }
     var isPlaying by remember { mutableStateOf(false) }
     var isNowPlaying by remember { mutableStateOf(false) }
+    // System Back never finishes the activity: close the player first, then return to Home.
+    BackHandler(enabled = true) {
+        if (isNowPlaying) isNowPlaying = false else if (selectedTab != 0) selectedTab = 0
+    }
     var cover by remember { mutableStateOf<Bitmap?>(null) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
