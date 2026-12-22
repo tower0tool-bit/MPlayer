@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "mplayer-native-v1",
   "plugins": [
-    {"id":"equalizer_pro","name":"Equalizer Pro","description":"Native 10-band system equalizer with sound presets and saved profiles.","version":"2.0.0","category":"Audio","manifest":"equalizer_pro.json","feature":"equalizer"},
+    {"id":"equalizer_pro","name":"Equalizer Pro","description":"Native 5-band system equalizer with sound presets and saved profiles.","version":"2.0.0","category":"Audio","manifest":"equalizer_pro.json","feature":"equalizer"},
     {"id":"spectrum_visualizer","name":"Spectrum Visualizer","description":"Live FFT spectrum with smooth edge fading and visualizer styles.","version":"2.0.0","category":"Visual","manifest":"spectrum_visualizer.json","feature":"visualizer_modes"},
     {"id":"bass_booster","name":"Bass Booster","description":"Real Android BassBoost effect attached to the active player session.","version":"2.0.0","category":"Audio","manifest":"bass_booster.json","feature":"bass_boost"},
     {"id":"stereo_enhancer","name":"Stereo Enhancer","description":"Android Virtualizer effect for compatible playback devices.","version":"2.0.0","category":"Audio","manifest":"stereo_enhancer.json","feature":"stereo_width"},
