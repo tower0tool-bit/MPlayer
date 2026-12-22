@@ -42,5 +42,5 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
 
     implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-common:1.8.0")
+    implementation("androidx.media3:media3-common:1.8.0")\n    implementation("androidx.media3:media3-session:1.8.0")
 }
