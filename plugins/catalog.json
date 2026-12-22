@@ -1,10 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
   "plugins": [
-    {"id":"equalizer_pro","name":"Equalizer Pro","description":"10-band equalizer with presets","version":"1.0.0","category":"Audio","manifest":"equalizer_pro.json"},
-    {"id":"spectrum_visualizer","name":"Spectrum Visualizer","description":"More visualizer styles and animations","version":"1.0.0","category":"Visual","manifest":"spectrum_visualizer.json"},
-    {"id":"bass_booster","name":"Bass Booster","description":"Low-frequency enhancement","version":"1.0.0","category":"Audio","manifest":"bass_booster.json"},
-    {"id":"stereo_enhancer","name":"Stereo Enhancer","description":"Wider stereo image","version":"1.0.0","category":"Audio","manifest":"stereo_enhancer.json"},
-    {"id":"tag_editor","name":"Tag Editor","description":"Edit track title, artist and album information","version":"1.0.0","category":"Library","manifest":"tag_editor.json"}
+    {"id":"equalizer_pro","name":"Equalizer Pro","description":"Native 10-band system equalizer with sound presets and saved profiles.","version":"2.0.0","category":"Audio","manifest":"equalizer_pro.json","feature":"equalizer"},
+    {"id":"spectrum_visualizer","name":"Spectrum Visualizer","description":"Live FFT spectrum with smooth edge fading and visualizer styles.","version":"2.0.0","category":"Visual","manifest":"spectrum_visualizer.json","feature":"visualizer_modes"},
+    {"id":"bass_booster","name":"Bass Booster","description":"Real Android BassBoost effect attached to the active player session.","version":"2.0.0","category":"Audio","manifest":"bass_booster.json","feature":"bass_boost"},
+    {"id":"stereo_enhancer","name":"Stereo Enhancer","description":"Android Virtualizer effect for compatible playback devices.","version":"2.0.0","category":"Audio","manifest":"stereo_enhancer.json","feature":"stereo_width"},
+    {"id":"tag_editor","name":"Tag Editor","description":"Edit and save local title overrides for tracks in your MPlayer library.","version":"2.0.0","category":"Library","manifest":"tag_editor.json","feature":"tag_editor"}
   ]
 }
