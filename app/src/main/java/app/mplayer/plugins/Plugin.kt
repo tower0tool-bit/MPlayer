@@ -1,25 +1,26 @@
 package app.mplayer.plugins
 
 /**
- * Stable host-side contract for future first-party and third-party extensions.
- * External executable code is intentionally not loaded in this starter build.
+ * MPlayer plugins are downloaded as small, validated JSON capability packages.
+ * They never contain executable code or load DEX/JAR files from the network.
+ * The app maps an allow-listed feature id to its built-in native implementation.
  */
 interface MPlayerPlugin {
     val id: String
     val name: String
     val version: String
     val requiredApi: Int
-    val permissions: Set<PluginPermission>
+    val feature: PluginFeature
     fun onEnable(context: PluginContext)
     fun onDisable()
 }
 
-enum class PluginPermission {
-    READ_CURRENT_TRACK,
-    READ_PLAYBACK_STATE,
-    PROVIDE_VISUALIZER,
-    PROVIDE_LYRICS,
-    MODIFY_AUDIO_EFFECTS
+enum class PluginFeature {
+    EQUALIZER,
+    SPECTRUM_VISUALIZER,
+    BASS_BOOST,
+    STEREO_ENHANCER,
+    TAG_EDITOR
 }
 
 data class PluginContext(
@@ -32,5 +33,6 @@ data class PluginManifest(
     val name: String,
     val version: String,
     val requiredApi: Int,
-    val permissions: Set<PluginPermission>
+    val feature: PluginFeature,
+    val description: String
 )
