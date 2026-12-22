@@ -110,9 +110,15 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        startService(Intent(this, PlaybackService::class.java))
-        player = PlaybackService.player
+        // Create the player before Compose starts. Starting MediaSessionService and
+        // reading its companion player immediately can race with service onCreate().
+        player = ExoPlayer.Builder(this).build()
         setContent { MPlayerApp(player) }
+    }
+
+    override fun onDestroy() {
+        if (::player.isInitialized) player.release()
+        super.onDestroy()
     }
 }
 
