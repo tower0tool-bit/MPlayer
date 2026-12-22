@@ -17,8 +17,7 @@ class AudioEffectsController(
     private var virtualizer: Virtualizer? = null
 
     init {
-        if (audioSessionId <= 0) return
-
+        if (audioSessionId > 0) {
         if ("equalizer_pro" in enabledPlugins) {
             runCatching {
                 equalizer = Equalizer(0, audioSessionId).apply {
@@ -47,6 +46,7 @@ class AudioEffectsController(
                     enabled = true
                 }
             }
+        }
         }
     }
 
