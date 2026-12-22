@@ -46,6 +46,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -405,22 +407,38 @@ fun MPlayerApp(player: ExoPlayer) {
                     label = "screen"
                 ) { state ->
                     if (state.first) {
-                        NowPlaying(
-                            title = selectedSong, artist = artist, cover = cover,
-                            playing = isPlaying, position = position, duration = duration,
-                            levels = levels, language = language,
-                            isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
-                            onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
-                            onBack = { isNowPlaying = false },
-                            onToggle = { if (player.isPlaying) player.pause() else player.play() },
-                            onSeek = { player.seekTo(it) },
-                            onRename = { name ->
-                                selectedSong = name
-                                lastPlayedTitle = name
-                                prefs.edit().putString("last_played_title", name).apply()
-                                selectedUri?.let { prefs.edit().putString("title_$it", name).apply() }
+                        Box(Modifier.fillMaxSize()) {
+                            cover?.let { bitmap ->
+                                Image(
+                                    bitmap.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().blur(38.dp)
+                                )
                             }
-                        )
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .70f)))
+                            Box(Modifier.fillMaxSize().background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(Color(0x442B1045), Color(0x990D0A14))
+                                )
+                            ))
+                            NowPlaying(
+                                title = selectedSong, artist = artist, cover = cover,
+                                playing = isPlaying, position = position, duration = duration,
+                                levels = levels, language = language,
+                                isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
+                                onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
+                                onBack = { isNowPlaying = false },
+                                onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                                onSeek = { player.seekTo(it) },
+                                onRename = { name ->
+                                    selectedSong = name
+                                    lastPlayedTitle = name
+                                    prefs.edit().putString("last_played_title", name).apply()
+                                    selectedUri?.let { prefs.edit().putString("title_$it", name).apply() }
+                                }
+                            )
+                        }
                     } else {
                         when (state.second) {
                             0 -> HomeScreen(language, selectedSong, artist, cover, isPlaying, selectedUri != null, favoriteTracks,
@@ -615,8 +633,8 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
     var panel by remember { mutableStateOf("") }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     val names = if (lang == "ru") listOf("Красный","Оранжевый","Жёлтый","Зелёный","Бирюзовый","Синий","Индиго","Фиолетовый") else listOf("Red","Orange","Yellow","Green","Teal","Blue","Indigo","Violet")
-    val gradients = if (lang == "ru") listOf("Фиолетовый","Океан","Рубин","Изумруд","Закат","Индиго","Розовый","Лагуна","Графит","Песок") else listOf("Violet","Ocean","Ruby","Emerald","Sunset","Indigo","Rose","Lagoon","Graphite","Sand")
-    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp)) {
+    val gradients = if (lang == "ru") listOf("Фиолетовый","Синий","Красный","Зелёный","Оранжевый","Индиго","Розовый","Бирюзовый","Серый","Жёлтый") else listOf("Purple","Blue","Red","Green","Orange","Indigo","Pink","Teal","Gray","Yellow")
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
         Spacer(Modifier.height(22.dp))
         Text(tr(lang,"language"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
@@ -626,39 +644,39 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(lang==code) Accent else Color.Transparent).clickable { onLanguage(code) }.padding(13.dp),contentAlignment=Alignment.Center) { Text(label,color=if(lang==code) Color.White else Muted) }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
             SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
         }
         if(panel=="themes") {
             Spacer(Modifier.height(14.dp))
             Text(if(lang=="ru") "Цвета радуги" else "Rainbow colors",color=Muted,fontSize=13.sp)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             for(row in 0..1) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 (row*4 until row*4+4).forEach { i ->
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
                         Accent=ThemeColors[i]; AppGradient=null
                         prefs.edit().putInt("theme_color_index",i).putInt("theme_gradient_index",-1).apply()
-                    }.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Box(Modifier.size(27.dp).clip(CircleShape).background(ThemeColors[i]))
-                        Text(names[i],color=Muted,fontSize=9.sp,maxLines=1)
+                    }.padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Box(Modifier.size(29.dp).clip(CircleShape).background(ThemeColors[i]))
+                        Text(names[i],color=Muted,fontSize=10.sp,maxLines=1)
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(17.dp))
             Text(if(lang=="ru") "10 градиентов" else "10 gradients",color=Muted,fontSize=13.sp)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             for(row in 0..4) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 (row*2 until row*2+2).forEach { i ->
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
                         AppGradient=androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[i])
                         Accent=ThemeGradients[i].last()
                         prefs.edit().putInt("theme_gradient_index",i).apply()
-                    }.padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.size(34.dp,27.dp).clip(RoundedCornerShape(7.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
+                    }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp,30.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
                         Spacer(Modifier.width(7.dp))
-                        Text(gradients[i],color=MainText,fontSize=10.sp,maxLines=1)
+                        Text(gradients[i],color=MainText,fontSize=11.sp,maxLines=1)
                     }
                 }
             }
@@ -679,7 +697,7 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
                 Spacer(Modifier.height(8.dp))
             }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(28.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog=true }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
             Icon(Icons.Filled.Code,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
             Text(tr(lang,"sourceCode"),color=MainText,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f)); Icon(Icons.Filled.OpenInNew,null,tint=Muted)
