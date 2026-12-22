@@ -1,1 +1,11 @@
-{"id":"stereo_enhancer","version":"1.0.0","type":"native_feature","feature":"stereo_width"}
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "stereo_enhancer",
+  "name": "Stereo Enhancer",
+  "version": "2.0.0",
+  "feature": "stereo_width",
+  "description": "Enables Android Virtualizer on the active player session when supported by the device.",
+  "capabilities": ["audio.virtualizer"],
+  "settings": {"strengthMin": 0, "strengthMax": 1000}
+}
