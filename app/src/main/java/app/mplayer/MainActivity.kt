@@ -247,11 +247,11 @@ fun MPlayerApp(player: ExoPlayer) {
     fun playDeviceTrack(track: AudioTrack) {
         val audio = Uri.parse(track.uri)
         selectedUri = track.uri
-        selectedSong = track.title
+        selectedSong = prefs.getString("title_${track.uri}", track.title) ?: track.title
         artist = track.artist
-        lastPlayedTitle = track.title
-        prefs.edit().putString("last_played_title", track.title).apply()
-        recordPlay(track.title)
+        lastPlayedTitle = selectedSong
+        prefs.edit().putString("last_played_title", selectedSong).apply()
+        recordPlay(selectedSong)
         var retriever: MediaMetadataRetriever? = null
         try {
             retriever = MediaMetadataRetriever()
@@ -322,9 +322,9 @@ fun MPlayerApp(player: ExoPlayer) {
         }
     }
 
-    DisposableEffect(player, permission, sessionId, isPlaying) {
+    DisposableEffect(player, permission, sessionId, isPlaying, activePlugins) {
         var visualizer: Visualizer? = null
-        if (permission && sessionId > 0 && isPlaying) {
+        if ("spectrum_visualizer" in activePlugins && permission && sessionId > 0 && isPlaying) {
             try {
                 @Suppress("DEPRECATION")
                 val effect = Visualizer(sessionId)
@@ -362,10 +362,13 @@ fun MPlayerApp(player: ExoPlayer) {
         }
     }
 
-    DisposableEffect(sessionId, eqBands.toList(), bassStrength, stereoStrength) {
+    DisposableEffect(sessionId, eqBands.toList(), bassStrength, stereoStrength, activePlugins) {
         val controller = AudioEffectsController(
             sessionId, eqBands.map { (it * 10f).toInt() },
-            (bassStrength * 10f).toInt(), (stereoStrength * 10f).toInt()
+            (bassStrength * 10f).toInt(), (stereoStrength * 10f).toInt(),
+            enableEqualizer = "equalizer_pro" in activePlugins,
+            enableBassBoost = "bass_booster" in activePlugins,
+            enableVirtualizer = "stereo_enhancer" in activePlugins
         )
         onDispose { controller.release() }
     }
@@ -457,6 +460,7 @@ fun MPlayerApp(player: ExoPlayer) {
                                 playing = isPlaying, position = position, duration = duration,
                                 levels = levels, language = language,
                                 isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
+                                allowTagEditing = "tag_editor" in activePlugins,
                                 onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
                                 onBack = { isNowPlaying = false },
                                 onToggle = { if (player.isPlaying) player.pause() else player.play() },
@@ -923,7 +927,7 @@ private fun WeatherEffectsOverlay(effect:String) {
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, language: String, isFavorite: Boolean, onToggleFavorite: () -> Unit,
+    levels: SnapshotStateList<Float>, language: String, isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
 ) {
@@ -942,7 +946,7 @@ private fun NowPlaying(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
             Text(tr(language, "nowPlaying"), color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent) }
+            if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent) }
         }
         Spacer(Modifier.height(12.dp))
         CoverArt(cover, Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(20.dp)), 20.dp, large = true)
