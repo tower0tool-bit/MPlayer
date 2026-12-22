@@ -1,1 +1,11 @@
-{"id":"spectrum_visualizer","version":"1.0.0","type":"native_feature","feature":"visualizer_modes"}
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "spectrum_visualizer",
+  "name": "Spectrum Visualizer",
+  "version": "2.0.0",
+  "feature": "visualizer_modes",
+  "description": "Enables the host's live FFT visualizer with smooth frequency bars and edge fading.",
+  "capabilities": ["visualizer.fft", "visualizer.edge_fade"],
+  "settings": {"style": "spectrum_bars", "frequencyBands": 40, "edgeFade": true}
+}
