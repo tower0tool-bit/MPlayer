@@ -604,52 +604,121 @@ private fun PluginInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun SettingsScreen(lang: String, context: android.content.Context, onLanguage: (String) -> Unit) {
+private fun SettingsScreen(lang: String, context: android.content.Context, onLanguage: (String) -> Unit, visualEffect: String, onEffectChange: (String) -> Unit) {
     var showGithubDialog by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
-        ScreenHeader(tr(lang, "settingsTitle"), tr(lang, "settings"))
-        Spacer(Modifier.height(25.dp))
-        Text(tr(lang, "language"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
+    var panel by remember { mutableStateOf("") }
+    val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
+    val names = if (lang == "ru") listOf("Красный","Оранжевый","Жёлтый","Зелёный","Бирюзовый","Синий","Индиго","Фиолетовый") else listOf("Red","Orange","Yellow","Green","Teal","Blue","Indigo","Violet")
+    val gradients = if (lang == "ru") listOf("Фиолетовый","Океан","Рубин","Изумруд","Закат","Индиго","Розовый","Лагуна","Графит","Песок") else listOf("Violet","Ocean","Ruby","Emerald","Sunset","Indigo","Rose","Lagoon","Graphite","Sand")
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp)) {
+        ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
+        Spacer(Modifier.height(22.dp))
+        Text(tr(lang,"language"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(5.dp)) {
-            listOf("ru" to tr(lang, "russian"), "en" to tr(lang, "english")).forEach { (code, label) ->
-                val selected = lang == code
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (selected) Accent else Color.Transparent)
-                    .clickable { onLanguage(code) }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
-                    Text(label, color = if (selected) Color.White else Muted, fontWeight = FontWeight.SemiBold)
+            listOf("ru" to tr(lang,"russian"),"en" to tr(lang,"english")).forEach { (code,label) ->
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(lang==code) Accent else Color.Transparent).clickable { onLanguage(code) }.padding(13.dp),contentAlignment=Alignment.Center) { Text(label,color=if(lang==code) Color.White else Muted) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
+            SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
+        }
+        if(panel=="themes") {
+            Spacer(Modifier.height(14.dp))
+            Text(if(lang=="ru") "Цвета радуги" else "Rainbow colors",color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(8.dp))
+            for(row in 0..1) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                (row*4 until row*4+4).forEach { i ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
+                        Accent=ThemeColors[i]; AppGradient=null
+                        prefs.edit().putInt("theme_color_index",i).putInt("theme_gradient_index",-1).apply()
+                    }.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Box(Modifier.size(27.dp).clip(CircleShape).background(ThemeColors[i]))
+                        Text(names[i],color=Muted,fontSize=9.sp,maxLines=1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(if(lang=="ru") "10 градиентов" else "10 gradients",color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(8.dp))
+            for(row in 0..4) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                (row*2 until row*2+2).forEach { i ->
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
+                        AppGradient=androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[i])
+                        Accent=ThemeGradients[i].last()
+                        prefs.edit().putInt("theme_gradient_index",i).apply()
+                    }.padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(34.dp,27.dp).clip(RoundedCornerShape(7.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
+                        Spacer(Modifier.width(7.dp))
+                        Text(gradients[i],color=MainText,fontSize=10.sp,maxLines=1)
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Code, null, tint = Accent, modifier = Modifier.size(25.dp))
-            Spacer(Modifier.width(13.dp))
-            Text(tr(lang, "sourceCode"), color = MainText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.OpenInNew, null, tint = Muted)
+        if(panel=="effects") {
+            Spacer(Modifier.height(14.dp))
+            Text(if(lang=="ru") "Эффекты окружения" else "Ambient effects",color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(8.dp))
+            val effects=listOf("none" to (if(lang=="ru") "Выключено" else "Off"),"rain" to (if(lang=="ru") "Дождь" else "Rain"),"snow" to (if(lang=="ru") "Снег" else "Snow"),"leaves" to (if(lang=="ru") "Листопад" else "Falling leaves"))
+            effects.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (key,label) ->
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(visualEffect==key) Accent.copy(alpha=.2f) else Panel).clickable { onEffectChange(key) }.padding(15.dp),contentAlignment=Alignment.Center) {
+                            Text(label,color=if(visualEffect==key) Accent else MainText,fontWeight=FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog=true }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(Icons.Filled.Code,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
+            Text(tr(lang,"sourceCode"),color=MainText,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f)); Icon(Icons.Filled.OpenInNew,null,tint=Muted)
         }
         Spacer(Modifier.height(20.dp))
-        Text(tr(lang, "about"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr(lang,"about"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.GraphicEq, null, tint = Accent, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(13.dp))
-            Column {
-                Text("MPlayer", color = MainText, fontWeight = FontWeight.Bold)
-                Text(tr(lang, "version"), color = Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(Icons.Filled.GraphicEq,null,tint=Accent,modifier=Modifier.size(30.dp)); Spacer(Modifier.width(13.dp))
+            Column { Text("MPlayer",color=MainText,fontWeight=FontWeight.Bold); Text(tr(lang,"version"),color=Muted,fontSize=12.sp) }
+        }
+    }
+    if(showGithubDialog) AlertDialog(onDismissRequest={showGithubDialog=false},title={Text(tr(lang,"sourceCode"))},text={Text(tr(lang,"githubQuestion"))},
+        confirmButton={TextButton(onClick={showGithubDialog=false;runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/tower0tool-bit/MPlayer"))) }}) { Text(if(lang=="ru") "Перейти" else "Open") }},
+        dismissButton={TextButton(onClick={showGithubDialog=false}) { Text(tr(lang,"cancel")) }},containerColor=Panel,titleContentColor=MainText,textContentColor=MainText)
+}
+
+@Composable
+private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(if(selected) Accent.copy(alpha=.18f) else Panel).clickable(onClick=onClick).padding(14.dp)) {
+        Text(title,color=if(selected) Accent else MainText,fontWeight=FontWeight.Bold)
+        Spacer(Modifier.height(3.dp)); Text(subtitle,color=Muted,fontSize=10.sp,maxLines=1)
+    }
+}
+
+@Composable
+private fun WeatherEffectsOverlay(effect:String) {
+    if(effect=="none") return
+    val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="ambient")
+    val progress by transition.animateFloat(0f,1f,animationSpec=androidx.compose.animation.core.infiniteRepeatable(animation=tween(if(effect=="rain") 1100 else 5200,easing=androidx.compose.animation.core.LinearEasing)),label="ambientProgress")
+    Canvas(Modifier.fillMaxSize()) {
+        val count=if(effect=="rain") 42 else 28
+        for(i in 0 until count) {
+            val seed=(i*73%101)/101f
+            val x=(seed*size.width+(if(effect=="leaves") progress*42f else 0f))%size.width
+            val y=((i*137f/count+progress)%1f)*size.height
+            when(effect) {
+                "rain" -> drawLine(Accent.copy(alpha=.23f),androidx.compose.ui.geometry.Offset(x,y),androidx.compose.ui.geometry.Offset(x-4f,y+17f),1.3f)
+                "snow" -> drawCircle(Color.White.copy(alpha=.48f),1.5f+(i%3)*.7f,androidx.compose.ui.geometry.Offset(x,y))
+                "leaves" -> rotate((progress*360f+i*37f)%360f,androidx.compose.ui.geometry.Offset(x,y)) {
+                    drawOval(listOf(Color(0xFFE5A34B),Color(0xFFB96B35),Color(0xFF8F9B45))[i%3].copy(alpha=.62f),androidx.compose.ui.geometry.Offset(x-3f,y-6f),androidx.compose.ui.geometry.Size(6f,12f))
+                }
             }
         }
     }
-    if (showGithubDialog) AlertDialog(
-        onDismissRequest = { showGithubDialog = false },
-        title = { Text(tr(lang, "sourceCode")) },
-        text = { Text(tr(lang, "githubQuestion")) },
-        confirmButton = { TextButton(onClick = {
-            showGithubDialog = false
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tower0tool-bit/MPlayer"))) }
-        }) { Text(if (lang == "ru") "Перейти" else "Open") } },
-        dismissButton = { TextButton(onClick = { showGithubDialog = false }) { Text(tr(lang, "cancel")) } },
-        containerColor = Panel, titleContentColor = MainText, textContentColor = MainText
-    )
 }
 
 @Composable
@@ -706,11 +775,6 @@ private fun NowPlaying(
             IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) { Icon(Icons.Filled.Forward10, null, tint = MainText, modifier = Modifier.size(30.dp)) }
         }
         Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr(language, "visualizer"), color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.GraphicEq, null, tint = Accent)
-        }
-        Spacer(Modifier.height(8.dp))
         FrequencyVisualizer(levels, playing)
     }
 
@@ -759,8 +823,9 @@ private fun FrequencyVisualizer(levels: SnapshotStateList<Float>, playing: Boole
         animated.forEachIndexed { index, value ->
             val h = (size.height * value.coerceIn(.025f, 1f)).coerceAtLeast(2.dp.toPx())
             val x = index * (width + gap)
+            val edgeFade = ((minOf(index, count - 1 - index) + 1) / 5f).coerceIn(.08f, 1f)
             drawRoundRect(
-                color = Accent.copy(alpha = (.48f + value * .52f).coerceIn(.48f, 1f)),
+                color = Accent.copy(alpha = (.48f + value * .52f).coerceIn(.48f, 1f) * edgeFade),
                 topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
                 size = androidx.compose.ui.geometry.Size(width, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2, width / 2)
