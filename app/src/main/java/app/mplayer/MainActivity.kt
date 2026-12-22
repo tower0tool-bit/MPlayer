@@ -27,6 +27,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,7 +171,10 @@ fun MPlayerApp(player: ExoPlayer) {
     LaunchedEffect(Unit) {
         Accent = ThemeColors[prefs.getInt("theme_color_index", 7).coerceIn(0, ThemeColors.lastIndex)]
         val gradientIndex = prefs.getInt("theme_gradient_index", -1)
-        AppGradient = if (gradientIndex in ThemeGradients.indices) androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[gradientIndex]) else null
+        AppGradient = if (gradientIndex in ThemeGradients.indices) {
+            Accent = ThemeGradients[gradientIndex].last()
+            androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[gradientIndex])
+        } else null
     }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedUri by remember { mutableStateOf<String?>(null) }
