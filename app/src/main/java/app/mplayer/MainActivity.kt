@@ -2,6 +2,7 @@ package app.mplayer
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -63,12 +64,13 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        player = ExoPlayer.Builder(this).build()
+        startService(Intent(this, PlaybackService::class.java))
+        player = PlaybackService.player
         setContent { MPlayerApp(player) }
     }
 
     override fun onDestroy() {
-        player.release()
+        // Playback is owned by PlaybackService and intentionally survives Activity destruction.
         super.onDestroy()
     }
 }
@@ -519,7 +521,7 @@ fun NowPlayingScreen(
             Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Purple)
         }
         Spacer(modifier = Modifier.height(8.dp))
-        FrequencyVisualizer(levels = levels)
+        FrequencyVisualizer(levels = levels, isPlaying = isPlaying)
     }
 
     if (showRename) {
@@ -563,7 +565,7 @@ fun FrequencyVisualizer(levels: SnapshotStateList<Float>) {
         if (count == 0) return@Canvas
         val gap = 4.dp.toPx()
         val barWidth = (size.width - gap * (count - 1)) / count
-        levels.forEachIndexed { index, level ->
+        animatedLevels.forEachIndexed { index, level ->
             val barHeight = (size.height * level.coerceIn(0.04f, 1f)).coerceAtLeast(3.dp.toPx())
             val left = index * (barWidth + gap)
             drawRoundRect(
