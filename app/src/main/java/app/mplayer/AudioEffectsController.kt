@@ -23,8 +23,8 @@ class AudioEffectsController(
             runCatching {
                 equalizer = Equalizer(0, audioSessionId).apply {
                     val range = bandLevelRange
-                    for (band in 0 until numberOfBands) {
-                        setBandLevel(band, 0.toShort().coerceIn(range[0], range[1]))
+                    for (band in 0 until numberOfBands.toInt()) {
+                        setBandLevel(band.toShort(), 0.toShort().coerceIn(range[0], range[1]))
                     }
                     enabled = true
                 }
