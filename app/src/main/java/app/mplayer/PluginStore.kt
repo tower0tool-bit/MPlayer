@@ -49,7 +49,8 @@ private fun isWifiConnected(context: Context): Boolean {
     val network = manager.activeNetwork ?: return false
     val capabilities = manager.getNetworkCapabilities(network) ?: return false
     return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
 private fun readLimited(url: String): String {
@@ -58,10 +59,18 @@ private fun readLimited(url: String): String {
         readTimeout = 12_000
         setRequestProperty("User-Agent", "MPlayer-Android")
     }
-    return connection.getInputStream().bufferedReader().use { reader ->
-        val body = reader.readText()
-        require(body.toByteArray(Charsets.UTF_8).size <= 64 * 1024) { "Plugin package is too large" }
-        body
+    return connection.getInputStream().use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 64 * 1024) { "Plugin package is too large" }
+            output.write(buffer, 0, count)
+        }
+        output.toString(Charsets.UTF_8.name())
     }
 }
 
