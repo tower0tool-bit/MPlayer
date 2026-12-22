@@ -613,7 +613,7 @@ private fun NowPlaying(
 
     Column(Modifier.fillMaxSize().pointerInput(Unit) {
         var drag = 0f
-        detectVerticalDragGestures(onVerticalDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onVerticalDragCancel = { drag = 0f }) { change, amount ->
+        detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
             if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
         }
     }.padding(horizontal = 22.dp).padding(top = 6.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
