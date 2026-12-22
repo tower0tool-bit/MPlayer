@@ -39,12 +39,15 @@ private const val PLUGIN_BASE_URL =
     "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/"
 
 @Composable
-fun PluginStoreScreen(language: String, context: Context) {
+fun PluginStoreScreen(language: String, context: Context, onActivePluginsChanged: (Set<String>) -> Unit) {
     val prefs = remember { context.getSharedPreferences("mplayer_plugins", Context.MODE_PRIVATE) }
     val installed = remember {
         mutableStateListOf<String>().apply {
             addAll(prefs.getStringSet("installed", emptySet()).orEmpty())
         }
+    }
+    val active = remember {
+        mutableStateListOf<String>().apply { addAll(prefs.getStringSet("active", emptySet()).orEmpty()) }
     }
     var catalog by remember { mutableStateOf<List<StorePlugin>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -115,6 +118,30 @@ fun PluginStoreScreen(language: String, context: Context) {
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(plugin.description, color = Color(0xFFB9AEC9), style = MaterialTheme.typography.bodySmall)
+                            if (isInstalled && plugin.id in setOf("equalizer_pro", "bass_booster", "stereo_enhancer")) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (ru) "Включить эффект" else "Enable effect",
+                                        color = Color(0xFFB9AEC9), modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Switch(
+                                        checked = plugin.id in active,
+                                        onCheckedChange = { enabled ->
+                                            if (enabled) active.add(plugin.id) else active.remove(plugin.id)
+                                            prefs.edit().putStringSet("active", active.toSet()).apply()
+                                            onActivePluginsChanged(active.toSet())
+                                        },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White,
+                                            checkedTrackColor = Color(0xFFB36BFF))
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            } else if (isInstalled) {
+                                Text(
+                                    if (ru) "Плагин установлен; его функция ещё подключается." else "Installed; this feature is still being integrated.",
+                                    color = Color(0xFFD2A8FF), style = MaterialTheme.typography.labelSmall
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 if (isInstalled) {
@@ -122,6 +149,9 @@ fun PluginStoreScreen(language: String, context: Context) {
                                         installed.remove(plugin.id)
                                         prefs.edit().putStringSet("installed", installed.toSet()).apply()
                                         File(context.filesDir, "plugins/${plugin.id}.json").delete()
+                                        active.remove(plugin.id)
+                                        prefs.edit().putStringSet("active", active.toSet()).apply()
+                                        onActivePluginsChanged(active.toSet())
                                     }) { Text(if (ru) "Удалить" else "Uninstall") }
                                 } else {
                                     Button(
