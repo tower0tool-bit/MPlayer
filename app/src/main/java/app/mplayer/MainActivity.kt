@@ -635,84 +635,144 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
     val names = if (lang == "ru") listOf("Красный","Оранжевый","Жёлтый","Зелёный","Бирюзовый","Синий","Индиго","Фиолетовый") else listOf("Red","Orange","Yellow","Green","Teal","Blue","Indigo","Violet")
     val gradients = if (lang == "ru") listOf("Фиолетовый","Синий","Красный","Зелёный","Оранжевый","Индиго","Розовый","Бирюзовый","Серый","Жёлтый") else listOf("Purple","Blue","Red","Green","Orange","Indigo","Pink","Teal","Gray","Yellow")
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
-        ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
-        Spacer(Modifier.height(22.dp))
-        Text(tr(lang,"language"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(5.dp)) {
-            listOf("ru" to tr(lang,"russian"),"en" to tr(lang,"english")).forEach { (code,label) ->
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(lang==code) Accent else Color.Transparent).clickable { onLanguage(code) }.padding(13.dp),contentAlignment=Alignment.Center) { Text(label,color=if(lang==code) Color.White else Muted) }
-            }
-        }
-        Spacer(Modifier.height(22.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
-            SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
-        }
-        if(panel=="themes") {
-            Spacer(Modifier.height(14.dp))
-            Text(if(lang=="ru") "Цвета радуги" else "Rainbow colors",color=Muted,fontSize=13.sp)
-            Spacer(Modifier.height(10.dp))
-            for(row in 0..1) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                (row*4 until row*4+4).forEach { i ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
-                        Accent=ThemeColors[i]; AppGradient=null
-                        prefs.edit().putInt("theme_color_index",i).putInt("theme_gradient_index",-1).apply()
-                    }.padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Box(Modifier.size(29.dp).clip(CircleShape).background(ThemeColors[i]))
-                        Text(names[i],color=Muted,fontSize=10.sp,maxLines=1)
-                    }
+        if (panel == "permissions") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, if (lang == "ru") "Назад" else "Back", tint = MainText) }
+                Column(Modifier.weight(1f)) {
+                    ScreenHeader(if (lang == "ru") "О разрешениях…" else "About permissions",
+                        if (lang == "ru") "Документ версии 1.1" else "Document version 1.1")
                 }
             }
-            Spacer(Modifier.height(17.dp))
-            Text(if(lang=="ru") "10 градиентов" else "10 gradients",color=Muted,fontSize=13.sp)
-            Spacer(Modifier.height(10.dp))
-            for(row in 0..4) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                (row*2 until row*2+2).forEach { i ->
-                    Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
-                        AppGradient=androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[i])
-                        Accent=ThemeGradients[i].last()
-                        prefs.edit().putInt("theme_gradient_index",i).apply()
-                    }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.size(38.dp,30.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
-                        Spacer(Modifier.width(7.dp))
-                        Text(gradients[i],color=MainText,fontSize=11.sp,maxLines=1)
-                    }
-                }
-            }
-        }
-        if(panel=="effects") {
-            Spacer(Modifier.height(14.dp))
-            Text(if(lang=="ru") "Эффекты окружения" else "Ambient effects",color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(18.dp))
+            Text(if (lang == "ru") "Зачем нужны разрешения" else "Why permissions are needed",
+                color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text(if (lang == "ru")
+                "MPlayer использует системные возможности Android только для воспроизведения музыки, отображения визуализатора и работы аудиоэффектов. Ниже перечислены разрешения, объявленные приложением."
+                else "MPlayer uses Android system capabilities for music playback, the visualizer and audio effects. The permissions declared by the app are listed below.",
+                color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(18.dp))
+            PermissionInfoCard(if (lang == "ru") "Музыкальные файлы" else "Music files",
+                if (lang == "ru") "READ_MEDIA_AUDIO (Android 13 и новее) и READ_EXTERNAL_STORAGE (Android 12 и старее). Нужны, чтобы находить и показывать аудиофайлы в медиатеке. Для файлов, выбранных вручную, Android предоставляет отдельный доступ через системный выбор файла." else "READ_MEDIA_AUDIO (Android 13 and newer) and READ_EXTERNAL_STORAGE (Android 12 and older). These allow MPlayer to list audio files in your library. Files selected manually use Android's system file picker.")
+            PermissionInfoCard(if (lang == "ru") "Визуализатор" else "Visualizer",
+                if (lang == "ru") "RECORD_AUDIO используется системным API Android Visualizer для получения данных частот воспроизводимого звука. MPlayer не записывает речь с микрофона и не отправляет аудиоданные на сервер." else "RECORD_AUDIO is required by Android's Visualizer API to receive frequency data from audio being played. MPlayer does not record microphone conversations or upload audio.")
+            PermissionInfoCard(if (lang == "ru") "Аудиоэффекты" else "Audio effects",
+                if (lang == "ru") "MODIFY_AUDIO_SETTINGS позволяет подключать и настраивать системные аудиоэффекты, например эквалайзер и усиление баса. Само по себе это разрешение не даёт приложению доступ к личным файлам." else "MODIFY_AUDIO_SETTINGS allows MPlayer to configure system audio effects such as the equalizer and bass boost. It does not grant access to personal files.")
+            PermissionInfoCard(if (lang == "ru") "Воспроизведение в фоне" else "Background playback",
+                if (lang == "ru") "FOREGROUND_SERVICE и FOREGROUND_SERVICE_MEDIA_PLAYBACK нужны службе воспроизведения, чтобы музыка могла продолжать играть, когда приложение свёрнуто. Android показывает системное уведомление управления воспроизведением." else "FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK allow the playback service to keep music playing while the app is in the background. Android displays its media playback notification.")
+            PermissionInfoCard(if (lang == "ru") "Интернет" else "Internet",
+                if (lang == "ru") "INTERNET используется магазином плагинов для загрузки каталога и описаний плагинов с GitHub. Музыка, обложки, локальные файлы и личные данные не отправляются в репозиторий MPlayer." else "INTERNET is used by the plugin store to retrieve its catalog and plugin descriptions from GitHub. Music, cover art, local files and personal data are not sent to the MPlayer repository.")
+            PermissionInfoCard(if (lang == "ru") "Уведомления" else "Notifications",
+                if (lang == "ru") "MPlayer не запрашивает отдельное разрешение POST_NOTIFICATIONS. Уведомление управления фоновой музыкой относится к системной службе воспроизведения Android. Его отображение регулируется настройками Android." else "MPlayer does not request the POST_NOTIFICATIONS permission. The background media playback notification belongs to Android's playback service and is controlled by Android notification settings.")
             Spacer(Modifier.height(8.dp))
-            val effects=listOf("none" to (if(lang=="ru") "Выключено" else "Off"),"rain" to (if(lang=="ru") "Дождь" else "Rain"),"snow" to (if(lang=="ru") "Снег" else "Snow"),"leaves" to (if(lang=="ru") "Листопад" else "Falling leaves"))
-            effects.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { (key,label) ->
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(visualEffect==key) Accent.copy(alpha=.2f) else Panel).clickable { onEffectChange(key) }.padding(15.dp),contentAlignment=Alignment.Center) {
-                            Text(label,color=if(visualEffect==key) Accent else MainText,fontWeight=FontWeight.SemiBold)
+            Text(if (lang == "ru") "Локальная работа и безопасность" else "Local operation and security",
+                color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text(if (lang == "ru")
+                "Музыка и выбранные файлы обрабатываются на устройстве. У MPlayer нет собственного сервера для хранения музыкальной библиотеки или профиля пользователя. Сетевое обращение предусмотрено для получения каталога плагинов с GitHub; оно не предназначено для передачи вашей музыки или личных данных. Вы можете пользоваться локальным проигрывателем без установки плагинов."
+                else "Music and selected files are processed on your device. MPlayer has no own server for storing your music library or user profile. Network access is used to retrieve the plugin catalog from GitHub; it is not used to send your music or personal data. You can use the local player without installing plugins.",
+                color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(16.dp))
+            Text(if (lang == "ru") "MPlayer • Документ 1.1" else "MPlayer • Document 1.1",
+                color = Muted, fontSize = 11.sp)
+        } else {
+            ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
+            Spacer(Modifier.height(22.dp))
+            Text(tr(lang,"language"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(5.dp)) {
+                listOf("ru" to tr(lang,"russian"),"en" to tr(lang,"english")).forEach { (code,label) ->
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(lang==code) Accent else Color.Transparent).clickable { onLanguage(code) }.padding(13.dp),contentAlignment=Alignment.Center) { Text(label,color=if(lang==code) Color.White else Muted) }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
+                SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
+            }
+            if(panel=="themes") {
+                Spacer(Modifier.height(14.dp))
+                Text(if(lang=="ru") "Цвета радуги" else "Rainbow colors",color=Muted,fontSize=13.sp)
+                Spacer(Modifier.height(10.dp))
+                for(row in 0..1) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    (row*4 until row*4+4).forEach { i ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
+                            Accent=ThemeColors[i]; AppGradient=null
+                            prefs.edit().putInt("theme_color_index",i).putInt("theme_gradient_index",-1).apply()
+                        }.padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Box(Modifier.size(29.dp).clip(CircleShape).background(ThemeColors[i]))
+                            Text(names[i],color=Muted,fontSize=10.sp,maxLines=1)
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(17.dp))
+                Text(if(lang=="ru") "10 градиентов" else "10 gradients",color=Muted,fontSize=13.sp)
+                Spacer(Modifier.height(10.dp))
+                for(row in 0..4) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    (row*2 until row*2+2).forEach { i ->
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
+                            AppGradient=androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[i])
+                            Accent=ThemeGradients[i].last()
+                            prefs.edit().putInt("theme_gradient_index",i).apply()
+                        }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp,30.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
+                            Spacer(Modifier.width(7.dp))
+                            Text(gradients[i],color=MainText,fontSize=11.sp,maxLines=1)
+                        }
+                    }
+                }
             }
-        }
-        Spacer(Modifier.height(28.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog=true }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-            Icon(Icons.Filled.Code,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
-            Text(tr(lang,"sourceCode"),color=MainText,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f)); Icon(Icons.Filled.OpenInNew,null,tint=Muted)
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(tr(lang,"about"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-            Icon(Icons.Filled.GraphicEq,null,tint=Accent,modifier=Modifier.size(30.dp)); Spacer(Modifier.width(13.dp))
-            Column { Text("MPlayer",color=MainText,fontWeight=FontWeight.Bold); Text(tr(lang,"version"),color=Muted,fontSize=12.sp) }
+            if(panel=="effects") {
+                Spacer(Modifier.height(14.dp))
+                Text(if(lang=="ru") "Эффекты окружения" else "Ambient effects",color=Muted,fontSize=13.sp)
+                Spacer(Modifier.height(8.dp))
+                val effects=listOf("none" to (if(lang=="ru") "Выключено" else "Off"),"rain" to (if(lang=="ru") "Дождь" else "Rain"),"snow" to (if(lang=="ru") "Снег" else "Snow"),"leaves" to (if(lang=="ru") "Листопад" else "Falling leaves"))
+                effects.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { (key,label) ->
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(visualEffect==key) Accent.copy(alpha=.2f) else Panel).clickable { onEffectChange(key) }.padding(15.dp),contentAlignment=Alignment.Center) {
+                                Text(label,color=if(visualEffect==key) Accent else MainText,fontWeight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { panel="permissions" }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Filled.Security,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if(lang=="ru") "О разрешениях…" else "About permissions…",color=MainText,fontWeight=FontWeight.SemiBold)
+                    Text(if(lang=="ru") "Доступ к файлам и безопасность" else "File access and security",color=Muted,fontSize=11.sp)
+                }
+                Icon(Icons.Filled.ChevronRight,null,tint=Muted)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog=true }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Filled.Code,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
+                Text(tr(lang,"sourceCode"),color=MainText,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f)); Icon(Icons.Filled.OpenInNew,null,tint=Muted)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(tr(lang,"about"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Filled.GraphicEq,null,tint=Accent,modifier=Modifier.size(30.dp)); Spacer(Modifier.width(13.dp))
+                Column { Text("MPlayer",color=MainText,fontWeight=FontWeight.Bold); Text(tr(lang,"version"),color=Muted,fontSize=12.sp) }
+            }
         }
     }
     if(showGithubDialog) AlertDialog(onDismissRequest={showGithubDialog=false},title={Text(tr(lang,"sourceCode"))},text={Text(tr(lang,"githubQuestion"))},
         confirmButton={TextButton(onClick={showGithubDialog=false;runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/tower0tool-bit/MPlayer"))) }}) { Text(if(lang=="ru") "Перейти" else "Open") }},
         dismissButton={TextButton(onClick={showGithubDialog=false}) { Text(tr(lang,"cancel")) }},containerColor=Panel,titleContentColor=MainText,textContentColor=MainText)
+}
+
+@Composable
+private fun PermissionInfoCard(title: String, description: String) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(15.dp)).background(Panel).padding(15.dp)) {
+        Text(title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(description, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+    }
 }
 
 @Composable
