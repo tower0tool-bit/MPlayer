@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -162,6 +163,10 @@ fun MPlayerApp(player: ExoPlayer) {
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
     var selectedTab by remember { mutableIntStateOf(0) }
+    // System Back never finishes the activity: close the player first, then return to Home.
+    BackHandler(enabled = true) {
+        if (isNowPlaying) isNowPlaying = false else if (selectedTab != 0) selectedTab = 0
+    }
     var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf(tr(language, "noTrack")) }
     var artist by remember { mutableStateOf("") }
@@ -317,27 +322,53 @@ fun MPlayerApp(player: ExoPlayer) {
             containerColor = Bg,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                if (!isNowPlaying) NavigationBar(containerColor = Color(0xFF181818), contentColor = MainText) {
-                    val tabs = listOf(
-                        Triple(Icons.Filled.Home, "home", 0),
-                        Triple(Icons.Filled.LibraryMusic, "library", 1),
-                        Triple(Icons.Filled.Extension, "plugins", 2),
-                        Triple(Icons.Filled.Settings, "settings", 3)
-                    )
-                    tabs.forEach { (icon, key, index) ->
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = { Icon(icon, contentDescription = tr(language, key)) },
-                            label = { Text(tr(language, key), maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Accent,
-                                selectedTextColor = Accent,
-                                indicatorColor = Accent.copy(alpha = 0.14f),
-                                unselectedIconColor = Muted,
-                                unselectedTextColor = Muted
+                if (!isNowPlaying) {
+                    Column {
+                        // Persistent mini-player stays above navigation on every app tab.
+                        if (selectedUri != null) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+                                    .clip(RoundedCornerShape(15.dp)).background(Panel2)
+                                    .clickable { isNowPlaying = true }.padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CoverArt(cover, Modifier.size(42.dp), 9.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(selectedSong, color = MainText, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(artist.ifBlank { tr(language, "localFile") }, color = Muted,
+                                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                                    Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        null, tint = Accent)
+                                }
+                            }
+                        }
+                        NavigationBar(containerColor = Color(0xFF181818), contentColor = MainText) {
+                            val tabs = listOf(
+                                Triple(Icons.Filled.Home, "home", 0),
+                                Triple(Icons.Filled.LibraryMusic, "library", 1),
+                                Triple(Icons.Filled.Extension, "plugins", 2),
+                                Triple(Icons.Filled.Settings, "settings", 3)
                             )
-                        )
+                            tabs.forEach { (icon, key, index) ->
+                                NavigationBarItem(
+                                    selected = selectedTab == index,
+                                    onClick = { selectedTab = index },
+                                    icon = { Icon(icon, contentDescription = tr(language, key)) },
+                                    label = { Text(tr(language, key), maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Accent,
+                                        selectedTextColor = Accent,
+                                        indicatorColor = Accent.copy(alpha = 0.14f),
+                                        unselectedIconColor = Muted,
+                                        unselectedTextColor = Muted
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }
