@@ -197,6 +197,10 @@ fun MPlayerApp(player: ExoPlayer) {
     val audioPermissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> audioPermissionGranted = granted }
     val levels = remember { mutableStateListOf<Float>().apply { repeat(40) { add(0.02f) } } }
     var sessionId by remember { mutableIntStateOf(player.audioSessionId) }
+    var activePlugins by remember {
+        mutableStateOf(context.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE)
+            .getStringSet("active", emptySet())?.toSet() ?: emptySet())
+    }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permission = it }
 
     LaunchedEffect(Unit) {
@@ -222,6 +226,7 @@ fun MPlayerApp(player: ExoPlayer) {
         } catch (_: Exception) { cover = null } finally { try { retriever?.release() } catch (_: Exception) {} }
         player.setMediaItem(MediaItem.fromUri(audio)); player.prepare(); player.play()
         isPlaying = true; isNowPlaying = true
+        if (!permission) permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -273,9 +278,9 @@ fun MPlayerApp(player: ExoPlayer) {
         }
     }
 
-    DisposableEffect(player, permission, sessionId) {
+    DisposableEffect(player, permission, sessionId, isPlaying) {
         var visualizer: Visualizer? = null
-        if (permission && sessionId != 0) {
+        if (permission && sessionId > 0 && isPlaying) {
             try {
                 @Suppress("DEPRECATION")
                 val effect = Visualizer(sessionId)
@@ -311,6 +316,11 @@ fun MPlayerApp(player: ExoPlayer) {
         onDispose {
             try { visualizer?.enabled = false; visualizer?.release() } catch (_: Exception) {}
         }
+    }
+
+    DisposableEffect(sessionId, activePlugins) {
+        val controller = AudioEffectsController(sessionId, activePlugins)
+        onDispose { controller.release() }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -408,7 +418,7 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
-                            2 -> PluginStoreScreen(language, context)
+                            2 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
                             else -> SettingsScreen(language, context, onLanguage = {
                                 language = it
                                 prefs.edit().putString("language", it).apply()
