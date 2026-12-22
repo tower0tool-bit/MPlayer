@@ -554,7 +554,14 @@ fun NowPlayingScreen(
 }
 
 @Composable
-fun FrequencyVisualizer(levels: SnapshotStateList<Float>) {
+fun FrequencyVisualizer(levels: SnapshotStateList<Float>, isPlaying: Boolean) {
+    val animatedLevels = levels.map { level ->
+        androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (isPlaying) level else 0f,
+            animationSpec = tween(durationMillis = 90),
+            label = "spectrumBar"
+        ).value
+    }
     Canvas(
         modifier = Modifier.fillMaxWidth().height(104.dp)
             .clip(RoundedCornerShape(18.dp))
