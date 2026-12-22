@@ -5,14 +5,17 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
 
 /**
- * Applies real Android audio effects to the active ExoPlayer audio session.
- * Band values are expressed in millibels, as required by Android Equalizer.
+ * Applies only the native audio features enabled in the plugin store.
+ * Android device/firmware support can vary; failures are isolated per effect.
  */
 class AudioEffectsController(
     audioSessionId: Int,
     bandLevels: List<Int>,
     bassStrength: Int,
-    stereoStrength: Int
+    stereoStrength: Int,
+    enableEqualizer: Boolean,
+    enableBassBoost: Boolean,
+    enableVirtualizer: Boolean
 ) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -20,7 +23,7 @@ class AudioEffectsController(
 
     init {
         if (audioSessionId > 0) {
-            runCatching {
+            if (enableEqualizer) runCatching {
                 equalizer = Equalizer(0, audioSessionId).apply {
                     val range = bandLevelRange
                     for (band in 0 until numberOfBands.toInt()) {
@@ -30,13 +33,13 @@ class AudioEffectsController(
                     enabled = true
                 }
             }
-            if (bassStrength > 0) runCatching {
+            if (enableBassBoost && bassStrength > 0) runCatching {
                 bassBoost = BassBoost(0, audioSessionId).apply {
                     setStrength(bassStrength.coerceIn(0, 1000).toShort())
                     enabled = true
                 }
             }
-            if (stereoStrength > 0) runCatching {
+            if (enableVirtualizer && stereoStrength > 0) runCatching {
                 virtualizer = Virtualizer(0, audioSessionId).apply {
                     setStrength(stereoStrength.coerceIn(0, 1000).toShort())
                     enabled = true
