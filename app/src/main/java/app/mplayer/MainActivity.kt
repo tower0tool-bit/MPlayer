@@ -1,6 +1,7 @@
 package app.mplayer
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.MediaStore
@@ -168,6 +169,29 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val hostActivity = context as? Activity
+    // Request the fastest display mode actually exposed by this device.
+    // Devices without a 185 Hz mode (for example, POCO F6) keep their own maximum.
+    DisposableEffect(hostActivity) {
+        val window = hostActivity?.window
+        val originalAttributes = window?.attributes
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && hostActivity != null && window != null) {
+            runCatching {
+                val fastestMode = hostActivity.display?.supportedModes
+                    ?.maxByOrNull { it.refreshRate }
+                if (fastestMode != null) {
+                    window.attributes = window.attributes.apply {
+                        preferredDisplayModeId = fastestMode.modeId
+                    }
+                }
+            }
+        }
+        onDispose {
+            if (window != null && originalAttributes != null) {
+                runCatching { window.attributes = originalAttributes }
+            }
+        }
+    }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
     var visualEffect by remember { mutableStateOf(prefs.getString("visual_effect", "none") ?: "none") }
@@ -366,7 +390,7 @@ fun MPlayerApp(player: ExoPlayer) {
         val controller = AudioEffectsController(
             sessionId, eqBands.map { (it * 10f).toInt() },
             (bassStrength * 10f).toInt(), (stereoStrength * 10f).toInt(),
-            enableEqualizer = "equalizer_pro" in activePlugins,
+            enableEqualizer = true, // The built-in EQ must work even when no optional plugin is installed.
             enableBassBoost = "bass_booster" in activePlugins,
             enableVirtualizer = "stereo_enhancer" in activePlugins
         )
