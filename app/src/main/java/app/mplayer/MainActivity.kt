@@ -27,6 +27,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,9 +71,16 @@ private fun tr(lang: String, key: String): String {
         "library" -> if (ru) "Медиатека" else "Library"
         "plugins" -> if (ru) "Плагины" else "Plugins"
         "settings" -> if (ru) "Настройки" else "Settings"
-        "welcome" -> if (ru) "Твоя музыка. Твой поток." else "Your music. Your stream."
+        "welcome" -> if (ru) "Твоя музыка." else "Your music."
         "recent" -> if (ru) "Недавно слушали" else "Recently played"
-        "yourTracks" -> if (ru) "Твои треки" else "Your tracks"
+        "yourTracks" -> if (ru) "Избранные треки" else "Favorite tracks"
+        "yourVibe" -> if (ru) "Твой вайб." else "Your vibe."
+        "lastPlayed" -> if (ru) "Последний прослушанный трек" else "Last played track"
+        "sourceCode" -> if (ru) "Исходный код" else "Source code"
+        "githubQuestion" -> if (ru) "Перенаправить на сайт GitHub?" else "Open GitHub website?"
+        "favorite" -> if (ru) "Добавить в избранное" else "Add to favorites"
+        "unfavorite" -> if (ru) "Убрать из избранного" else "Remove from favorites"
+        "favoritesEmpty" -> if (ru) "Здесь появятся треки, которые ты добавишь в избранное." else "Tracks you add to favorites will appear here."
         "import" -> if (ru) "Импортировать аудио" else "Import audio"
         "openFile" -> if (ru) "Открыть аудиофайл" else "Open audio file"
         "nowPlaying" -> if (ru) "СЕЙЧАС ИГРАЕТ" else "NOW PLAYING"
@@ -164,6 +174,21 @@ fun MPlayerApp(player: ExoPlayer) {
     val audioPermission = if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else Manifest.permission.READ_EXTERNAL_STORAGE
     var audioPermissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) }
     var deviceTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var favoriteEntries by remember { mutableStateOf(prefs.getStringSet("favorite_tracks", emptySet())?.toSet() ?: emptySet()) }
+    var lastPlayedTitle by remember { mutableStateOf(prefs.getString("last_played_title", "") ?: "") }
+    val favoriteTracks = remember(favoriteEntries, deviceTracks, selectedUri, selectedSong, artist) {
+        favoriteEntries.mapNotNull { entry ->
+            val parts = entry.split("|", limit = 3)
+            if (parts.size == 3) AudioTrack(parts[0], parts[1], parts[2]) else null
+        }
+    }
+    fun toggleFavorite(uri: String, title: String, trackArtist: String) {
+        val updated = favoriteEntries.toMutableSet()
+        val existing = updated.firstOrNull { it.substringBefore("|") == uri }
+        if (existing != null) updated.remove(existing) else updated.add("$uri|$title|$trackArtist")
+        favoriteEntries = updated
+        prefs.edit().putStringSet("favorite_tracks", updated).apply()
+    }
     val audioPermissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> audioPermissionGranted = granted }
     val levels = remember { mutableStateListOf<Float>().apply { repeat(40) { add(0.02f) } } }
     var sessionId by remember { mutableIntStateOf(player.audioSessionId) }
@@ -181,6 +206,8 @@ fun MPlayerApp(player: ExoPlayer) {
         selectedUri = track.uri
         selectedSong = track.title
         artist = track.artist
+        lastPlayedTitle = track.title
+        prefs.edit().putString("last_played_title", track.title).apply()
         var retriever: MediaMetadataRetriever? = null
         try {
             retriever = MediaMetadataRetriever()
@@ -216,6 +243,8 @@ fun MPlayerApp(player: ExoPlayer) {
             } finally {
                 try { retriever?.release() } catch (_: Exception) {}
             }
+            lastPlayedTitle = selectedSong
+            prefs.edit().putString("last_played_title", selectedSong).apply()
             player.setMediaItem(MediaItem.fromUri(audio))
             player.prepare()
             player.play()
@@ -324,26 +353,32 @@ fun MPlayerApp(player: ExoPlayer) {
                             title = selectedSong, artist = artist, cover = cover,
                             playing = isPlaying, position = position, duration = duration,
                             levels = levels, language = language,
+                            isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
+                            onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
                             onBack = { isNowPlaying = false },
                             onToggle = { if (player.isPlaying) player.pause() else player.play() },
                             onSeek = { player.seekTo(it) },
                             onRename = { name ->
                                 selectedSong = name
+                                lastPlayedTitle = name
+                                prefs.edit().putString("last_played_title", name).apply()
                                 selectedUri?.let { prefs.edit().putString("title_$it", name).apply() }
                             }
                         )
                     } else {
                         when (state.second) {
-                            0 -> HomeScreen(language, selectedSong, artist, cover, isPlaying, selectedUri != null,
-                                onImport = { picker.launch(arrayOf("audio/*")) },
+                            0 -> HomeScreen(language, selectedSong, artist, cover, isPlaying, selectedUri != null, favoriteTracks,
+                                lastPlayedTitle = lastPlayedTitle,
                                 onOpenPlayer = { if (selectedUri != null) isNowPlaying = true },
+                                onOpenFavorite = { playDeviceTrack(it) },
+                                onRemoveFavorite = { track -> toggleFavorite(track.uri, track.title, track.artist) },
                                 onToggle = { if (player.isPlaying) player.pause() else player.play() })
                             1 -> LibraryScreen(language, deviceTracks, selectedUri,
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
                             2 -> PluginStoreScreen(language, context)
-                            else -> SettingsScreen(language, onLanguage = {
+                            else -> SettingsScreen(language, context, onLanguage = {
                                 language = it
                                 prefs.edit().putString("language", it).apply()
                             })
@@ -369,7 +404,8 @@ private fun ScreenHeader(title: String, subtitle: String? = null) {
 @Composable
 private fun HomeScreen(
     lang: String, title: String, artist: String, cover: Bitmap?, playing: Boolean, hasTrack: Boolean,
-    onImport: () -> Unit, onOpenPlayer: () -> Unit, onToggle: () -> Unit
+    favorites: List<AudioTrack>, lastPlayedTitle: String,
+    onOpenPlayer: () -> Unit, onOpenFavorite: (AudioTrack) -> Unit, onRemoveFavorite: (AudioTrack) -> Unit, onToggle: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -382,9 +418,7 @@ private fun HomeScreen(
                     Text("MPLAYER", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Spacer(Modifier.height(5.dp))
                     ScreenHeader(tr(lang, "welcome"))
-                }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Panel2), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.GraphicEq, null, tint = Accent)
+                    Text(tr(lang, "yourVibe"), color = Muted, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -397,6 +431,12 @@ private fun HomeScreen(
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
                     Text(tr(lang, "recent").uppercase(), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(16.dp))
+                    Text((if (lastPlayedTitle.isNotBlank()) lastPlayedTitle else tr(lang, "noTrack")),
+                        color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE))
+                    Spacer(Modifier.height(5.dp))
+                    Text(tr(lang, "lastPlayed"), color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CoverArt(cover, Modifier.size(82.dp), 15.dp)
                         Spacer(Modifier.width(14.dp))
@@ -408,41 +448,33 @@ private fun HomeScreen(
                             Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null)
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    MiniWaveform()
                 }
             }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(lang, "yourTracks"), color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onImport, colors = ButtonDefaults.textButtonColors(contentColor = Accent)) {
-                    Icon(Icons.Filled.Add, null)
-                    Text(tr(lang, "import"))
-                }
+                Text("${favorites.size}", color = Muted, fontSize = 13.sp)
             }
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { if (hasTrack) onOpenPlayer() else onImport() },
-                colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CoverArt(cover, Modifier.size(54.dp), 10.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (hasTrack) title else tr(lang, "import"), color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(if (hasTrack) artist.ifBlank { tr(lang, "localFile") } else tr(lang, "tracksEmpty"), color = Muted, fontSize = 12.sp, maxLines = 2)
+            if (favorites.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                    Text(tr(lang, "favoritesEmpty"), color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(18.dp))
+                }
+            } else {
+                items(favorites, key = { it.uri }) { track ->
+                    Card(modifier = Modifier.fillMaxWidth().clickable { onOpenFavorite(track) },
+                        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = Accent) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.artist.ifBlank { tr(lang, "localFile") }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                            }
+                            IconButton(onClick = { onRemoveFavorite(track) }) { Icon(Icons.Filled.Favorite, null, tint = Accent) }
+                        }
                     }
-                    Icon(Icons.Filled.ChevronRight, null, tint = Muted)
                 }
-            }
-        }
-        item {
-            Button(onClick = onImport, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)) {
-                Icon(Icons.Filled.FolderOpen, null)
-                Spacer(Modifier.width(9.dp))
-                Text(tr(lang, "openFile"), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -519,7 +551,8 @@ private fun PluginInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun SettingsScreen(lang: String, onLanguage: (String) -> Unit) {
+private fun SettingsScreen(lang: String, context: android.content.Context, onLanguage: (String) -> Unit) {
+    var showGithubDialog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         ScreenHeader(tr(lang, "settingsTitle"), tr(lang, "settings"))
         Spacer(Modifier.height(25.dp))
@@ -534,7 +567,14 @@ private fun SettingsScreen(lang: String, onLanguage: (String) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { showGithubDialog = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Code, null, tint = Accent, modifier = Modifier.size(25.dp))
+            Spacer(Modifier.width(13.dp))
+            Text(tr(lang, "sourceCode"), color = MainText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.OpenInNew, null, tint = Muted)
+        }
+        Spacer(Modifier.height(20.dp))
         Text(tr(lang, "about"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -546,12 +586,24 @@ private fun SettingsScreen(lang: String, onLanguage: (String) -> Unit) {
             }
         }
     }
+    if (showGithubDialog) AlertDialog(
+        onDismissRequest = { showGithubDialog = false },
+        title = { Text(tr(lang, "sourceCode")) },
+        text = { Text(tr(lang, "githubQuestion")) },
+        confirmButton = { TextButton(onClick = {
+            showGithubDialog = false
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tower0tool-bit/MPlayer"))) }
+        }) { Text(if (lang == "ru") "Перейти" else "Open") } },
+        dismissButton = { TextButton(onClick = { showGithubDialog = false }) { Text(tr(lang, "cancel")) } },
+        containerColor = Panel, titleContentColor = MainText, textContentColor = MainText
+    )
 }
 
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, language: String, onBack: () -> Unit, onToggle: () -> Unit,
+    levels: SnapshotStateList<Float>, language: String, isFavorite: Boolean, onToggleFavorite: () -> Unit,
+    onBack: () -> Unit, onToggle: () -> Unit,
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
 ) {
     var showRename by remember { mutableStateOf(false) }
@@ -560,7 +612,12 @@ private fun NowPlaying(
     var dragging by remember { mutableStateOf(false) }
     val progress = if (duration > 0) if (dragging) seek else (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(top = 6.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().pointerInput(Unit) {
+        var drag = 0f
+        detectVerticalDragGestures(onVerticalDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onVerticalDragCancel = { drag = 0f }) { change, amount ->
+            if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
+        }
+    }.padding(horizontal = 22.dp).padding(top = 6.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
             Text(tr(language, "nowPlaying"), color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -574,6 +631,7 @@ private fun NowPlaying(
                 Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
             }
+            IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
             IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted) }
         }
         Spacer(Modifier.height(14.dp))
