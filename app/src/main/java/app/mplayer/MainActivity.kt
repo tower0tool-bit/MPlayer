@@ -198,6 +198,23 @@ fun MPlayerApp(player: ExoPlayer) {
     var deviceTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var favoriteEntries by remember { mutableStateOf(prefs.getStringSet("favorite_tracks", emptySet())?.toSet() ?: emptySet()) }
     var lastPlayedTitle by remember { mutableStateOf(prefs.getString("last_played_title", "") ?: "") }
+    var totalListenMs by remember { mutableLongStateOf(prefs.getLong("stats_total_ms", 0L)) }
+    var statsPlays by remember { mutableIntStateOf(prefs.getInt("stats_plays", 0)) }
+    var statsTracks by remember { mutableStateOf(prefs.getStringSet("stats_tracks", emptySet())?.toSet() ?: emptySet()) }
+    val eqBands = remember { mutableStateListOf<Float>().apply { repeat(5) { add(prefs.getFloat("eq_band_$it", 0f)) } } }
+    var bassStrength by remember { mutableFloatStateOf(prefs.getFloat("eq_bass", 0f)) }
+    var stereoStrength by remember { mutableFloatStateOf(prefs.getFloat("eq_stereo", 0f)) }
+    fun recordPlay(title: String) {
+        statsPlays += 1
+        prefs.edit().putInt("stats_plays", statsPlays).apply()
+        val updated = statsTracks.toMutableSet()
+        val old = updated.firstOrNull { it.substringBeforeLast("|") == title }
+        val count = old?.substringAfterLast("|")?.toIntOrNull() ?: 0
+        if (old != null) updated.remove(old)
+        updated.add("$"+"{title}|$"+"{count + 1}")
+        statsTracks = updated
+        prefs.edit().putStringSet("stats_tracks", updated).apply()
+    }
     val favoriteTracks = remember(favoriteEntries, deviceTracks, selectedUri, selectedSong, artist) {
         favoriteEntries.mapNotNull { entry ->
             val parts = entry.split("|", limit = 3)
@@ -234,6 +251,7 @@ fun MPlayerApp(player: ExoPlayer) {
         artist = track.artist
         lastPlayedTitle = track.title
         prefs.edit().putString("last_played_title", track.title).apply()
+        recordPlay(track.title)
         var retriever: MediaMetadataRetriever? = null
         try {
             retriever = MediaMetadataRetriever()
@@ -272,6 +290,7 @@ fun MPlayerApp(player: ExoPlayer) {
             }
             lastPlayedTitle = selectedSong
             prefs.edit().putString("last_played_title", selectedSong).apply()
+            recordPlay(selectedSong)
             player.setMediaItem(MediaItem.fromUri(audio))
             player.prepare()
             player.play()
@@ -286,12 +305,20 @@ fun MPlayerApp(player: ExoPlayer) {
     }
 
     LaunchedEffect(player) {
+        var previousPosition = player.currentPosition.coerceAtLeast(0L)
         while (true) {
             sessionId = player.audioSessionId
             isPlaying = player.isPlaying
-            position = player.currentPosition.coerceAtLeast(0L)
+            val currentPosition = player.currentPosition.coerceAtLeast(0L)
+            if (player.isPlaying && currentPosition > previousPosition) {
+                val elapsed = (currentPosition - previousPosition).coerceAtMost(1000L)
+                totalListenMs += elapsed
+                prefs.edit().putLong("stats_total_ms", totalListenMs).apply()
+            }
+            previousPosition = currentPosition
+            position = currentPosition
             duration = player.duration.takeIf { it > 0 } ?: 0L
-            delay(250)
+            delay(500)
         }
     }
 
@@ -335,8 +362,11 @@ fun MPlayerApp(player: ExoPlayer) {
         }
     }
 
-    DisposableEffect(sessionId, activePlugins) {
-        val controller = AudioEffectsController(sessionId, activePlugins)
+    DisposableEffect(sessionId, eqBands.toList(), bassStrength, stereoStrength) {
+        val controller = AudioEffectsController(
+            sessionId, eqBands.map { (it * 10f).toInt() },
+            (bassStrength * 10f).toInt(), (stereoStrength * 10f).toInt()
+        )
         onDispose { controller.release() }
     }
 
@@ -452,13 +482,19 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
                             2 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
-                            else -> SettingsScreen(language, context, onLanguage = {
-                                language = it
-                                prefs.edit().putString("language", it).apply()
-                            }, visualEffect = visualEffect, onEffectChange = {
-                                visualEffect = it
-                                prefs.edit().putString("visual_effect", it).apply()
-                            })
+                            else -> SettingsScreen(
+                                language, context,
+                                onLanguage = { language = it; prefs.edit().putString("language", it).apply() },
+                                visualEffect = visualEffect,
+                                onEffectChange = { visualEffect = it; prefs.edit().putString("visual_effect", it).apply() },
+                                totalListenMs = totalListenMs, statsPlays = statsPlays, statsTracks = statsTracks,
+                                eqBands = eqBands,
+                                onEqBandChange = { index, value -> eqBands[index] = value; prefs.edit().putFloat("eq_band_$"+"{index}", value).apply() },
+                                bassStrength = bassStrength,
+                                onBassChange = { bassStrength = it; prefs.edit().putFloat("eq_bass", it).apply() },
+                                stereoStrength = stereoStrength,
+                                onStereoChange = { stereoStrength = it; prefs.edit().putFloat("eq_stereo", it).apply() }
+                            )
                         }
                     }
                 }
@@ -628,14 +664,79 @@ private fun PluginInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun SettingsScreen(lang: String, context: android.content.Context, onLanguage: (String) -> Unit, visualEffect: String, onEffectChange: (String) -> Unit) {
+private fun SettingsScreen(
+    lang: String, context: android.content.Context, onLanguage: (String) -> Unit,
+    visualEffect: String, onEffectChange: (String) -> Unit,
+    totalListenMs: Long, statsPlays: Int, statsTracks: Set<String>,
+    eqBands: List<Float>, onEqBandChange: (Int, Float) -> Unit,
+    bassStrength: Float, onBassChange: (Float) -> Unit,
+    stereoStrength: Float, onStereoChange: (Float) -> Unit
+) {
     var showGithubDialog by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf("") }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     val names = if (lang == "ru") listOf("Красный","Оранжевый","Жёлтый","Зелёный","Бирюзовый","Синий","Индиго","Фиолетовый") else listOf("Red","Orange","Yellow","Green","Teal","Blue","Indigo","Violet")
     val gradients = if (lang == "ru") listOf("Фиолетовый","Синий","Красный","Зелёный","Оранжевый","Индиго","Розовый","Бирюзовый","Серый","Жёлтый") else listOf("Purple","Blue","Red","Green","Orange","Indigo","Pink","Teal","Gray","Yellow")
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
-        if (panel == "permissions") {
+        if (panel == "stats") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, null, tint = MainText) }
+                ScreenHeader(if (lang == "ru") "Статистика" else "Statistics")
+            }
+            Spacer(Modifier.height(18.dp))
+            val hours = totalListenMs / 3_600_000L
+            val minutes = (totalListenMs / 60_000L) % 60L
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatsValueCard(if (lang == "ru") "Время" else "Listening time", "${hours}ч ${minutes}м", Modifier.weight(1f))
+                StatsValueCard(if (lang == "ru") "Запуски" else "Plays", statsPlays.toString(), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            StatsValueCard(if (lang == "ru") "Уникальных треков" else "Unique tracks", statsTracks.size.toString(), Modifier.fillMaxWidth())
+            Spacer(Modifier.height(22.dp))
+            Text(if (lang == "ru") "Чаще всего включали" else "Most played", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            val topTracks = statsTracks.mapNotNull { entry ->
+                val split = entry.lastIndexOf("|")
+                if (split > 0) (entry.substring(0, split) to (entry.substring(split + 1).toIntOrNull() ?: 0)) else null
+            }.sortedByDescending { it.second }.take(10)
+            if (topTracks.isEmpty()) Text(if (lang == "ru") "Статистика появится после прослушивания музыки." else "Statistics will appear after you listen to music.", color = Muted, fontSize = 13.sp)
+            topTracks.forEachIndexed { index, item ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${index + 1}", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
+                    Text(item.first, color = MainText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${item.second}", color = Muted)
+                }
+            }
+        } else if (panel == "equalizer") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, null, tint = MainText) }
+                ScreenHeader(if (lang == "ru") "Эквалайзер" else "Equalizer", if (lang == "ru") "Системная обработка звука" else "System audio processing")
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(if (lang == "ru") "Полосы частот" else "Frequency bands", color = Muted, fontSize = 13.sp)
+            val bandNames = listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz")
+            eqBands.forEachIndexed { index, value ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(bandNames[index], color = MainText, modifier = Modifier.width(66.dp), fontSize = 12.sp)
+                    Slider(value = value, onValueChange = { onEqBandChange(index, it) }, valueRange = -15f..15f, modifier = Modifier.weight(1f))
+                    Text("%+.0f".format(value), color = Muted, modifier = Modifier.width(38.dp), fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(if (lang == "ru") "Усиление басов" else "Bass boost", color = MainText, fontWeight = FontWeight.SemiBold)
+            Slider(value = bassStrength, onValueChange = onBassChange, valueRange = 0f..100f)
+            Text("${bassStrength.toInt()}%", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Text(if (lang == "ru") "Стереорасширение" else "Stereo widening", color = MainText, fontWeight = FontWeight.SemiBold)
+            Slider(value = stereoStrength, onValueChange = onStereoChange, valueRange = 0f..100f)
+            Text("${stereoStrength.toInt()}%", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = {
+                for (i in eqBands.indices) onEqBandChange(i, 0f)
+                onBassChange(0f); onStereoChange(0f)
+            }) { Text(if (lang == "ru") "Сбросить настройки" else "Reset settings") }
+            Text(if (lang == "ru") "Эффекты применяются к текущей аудиосессии. Поддержка отдельных эффектов зависит от прошивки Android." else "Effects apply to the current audio session. Individual effects depend on Android firmware support.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        } else if (panel == "permissions") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, if (lang == "ru") "Назад" else "Back", tint = MainText) }
                 Column(Modifier.weight(1f)) {
@@ -686,6 +787,11 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
                 }
             }
             Spacer(Modifier.height(22.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingsActionCard(if (lang == "ru") "Статистика" else "Statistics", if (lang == "ru") "История прослушиваний" else "Listening insights", panel == "stats", Modifier.weight(1f)) { panel = "stats" }
+                SettingsActionCard(if (lang == "ru") "Эквалайзер" else "Equalizer", if (lang == "ru") "Настройка звучания" else "Sound tuning", panel == "equalizer", Modifier.weight(1f)) { panel = "equalizer" }
+            }
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
                 SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
@@ -767,6 +873,15 @@ private fun SettingsScreen(lang: String, context: android.content.Context, onLan
 }
 
 @Composable
+private fun StatsValueCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Panel).padding(16.dp)) {
+        Text(title, color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(7.dp))
+        Text(value, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 private fun PermissionInfoCard(title: String, description: String) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(15.dp)).background(Panel).padding(15.dp)) {
         Text(title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -838,7 +953,6 @@ private fun NowPlaying(
                 Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
             }
             IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
-            IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.MoreHoriz, null, tint = Muted) }
         }
         Spacer(Modifier.height(14.dp))
         Slider(value = progress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
