@@ -1,1 +1,11 @@
-{"id":"equalizer_pro","version":"1.0.0","type":"native_feature","feature":"equalizer"}
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "equalizer_pro",
+  "name": "Equalizer Pro",
+  "version": "2.0.0",
+  "feature": "equalizer",
+  "description": "Enables the host's native Android Equalizer effect for the active ExoPlayer audio session.",
+  "capabilities": ["audio.equalizer"],
+  "settings": {"bands": 5, "minDb": -15, "maxDb": 15, "presets": ["flat", "bass", "treble", "vocal", "rock"]}
+}
