@@ -177,8 +177,9 @@ fun MPlayerApp(player: ExoPlayer) {
         val originalAttributes = window?.attributes
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && hostActivity != null && window != null) {
             runCatching {
-                val fastestMode = hostActivity.display?.supportedModes
-                    ?.maxByOrNull { it.refreshRate }
+                @Suppress("DEPRECATION")
+                val fastestMode = hostActivity.windowManager.defaultDisplay.supportedModes
+                    .maxByOrNull { it.refreshRate }
                 if (fastestMode != null) {
                     window.attributes = window.attributes.apply {
                         preferredDisplayModeId = fastestMode.modeId
