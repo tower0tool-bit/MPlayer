@@ -1,1 +1,11 @@
-{"id":"tag_editor","version":"1.0.0","type":"native_feature","feature":"tag_editor"}
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "tag_editor",
+  "name": "Tag Editor",
+  "version": "2.0.0",
+  "feature": "tag_editor",
+  "description": "Enables MPlayer's local metadata editor. Changes are saved as app-local title overrides and do not rewrite the source audio file.",
+  "capabilities": ["library.title_override"],
+  "settings": {"fields": ["title"]}
+}
