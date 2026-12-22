@@ -23,7 +23,15 @@ class AudioEffectsController(
                 equalizer = Equalizer(0, audioSessionId).apply {
                     val range = bandLevelRange
                     for (band in 0 until numberOfBands.toInt()) {
-                        setBandLevel(band.toShort(), 0.toShort().coerceIn(range[0], range[1]))
+                        val frequencyHz = getCenterFreq(band.toShort()).toInt()
+                        val presetLevel = when {
+                            frequencyHz < 150_000 -> 450
+                            frequencyHz < 400_000 -> 250
+                            frequencyHz > 8_000_000 -> 300
+                            frequencyHz > 4_000_000 -> 150
+                            else -> 0
+                        }
+                        setBandLevel(band.toShort(), presetLevel.toShort().coerceIn(range[0], range[1]))
                     }
                     enabled = true
                 }
