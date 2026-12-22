@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {"id":"equalizer_pro","name":"Equalizer Pro","description":"10-band equalizer with presets","version":"1.0.0","category":"Audio","manifest":"equalizer_pro.json"},
+    {"id":"spectrum_visualizer","name":"Spectrum Visualizer","description":"More visualizer styles and animations","version":"1.0.0","category":"Visual","manifest":"spectrum_visualizer.json"},
+    {"id":"bass_booster","name":"Bass Booster","description":"Low-frequency enhancement","version":"1.0.0","category":"Audio","manifest":"bass_booster.json"},
+    {"id":"stereo_enhancer","name":"Stereo Enhancer","description":"Wider stereo image","version":"1.0.0","category":"Audio","manifest":"stereo_enhancer.json"},
+    {"id":"tag_editor","name":"Tag Editor","description":"Edit track title, artist and album information","version":"1.0.0","category":"Library","manifest":"tag_editor.json"}
+  ]
+}
