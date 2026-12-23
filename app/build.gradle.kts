@@ -27,6 +27,22 @@ android {
         versionName = "${1 + releaseNumber / 10}.${releaseNumber % 10}"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("mplayer-release.jks")
+            storePassword = System.getenv("MPLAYER_KEY_PASSWORD")
+            keyAlias = "mplayer"
+            keyPassword = System.getenv("MPLAYER_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
