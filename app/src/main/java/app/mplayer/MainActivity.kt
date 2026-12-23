@@ -91,7 +91,7 @@ private fun tr(lang: String, key: String): String {
         "favoritesEmpty" -> if (ru) "Здесь появятся треки, которые ты добавишь в избранное." else "Tracks you add to favorites will appear here."
         "import" -> if (ru) "Импортировать аудио" else "Import audio"
         "openFile" -> if (ru) "Открыть аудиофайл" else "Open audio file"
-        "nowPlaying" -> if (ru) "СЕЙЧАС ИГРАЕТ" else "NOW PLAYING"
+        "nowPlaying" -> if (ru) "Сейчас играет" else "Now playing"
         "playing" -> if (ru) "Воспроизводится" else "Playing"
         "paused" -> if (ru) "На паузе" else "Paused"
         "localFile" -> if (ru) "Локальный файл" else "Local file"
@@ -911,12 +911,26 @@ private fun NowPlaying(
                 if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
             }
         }.padding(horizontal = 22.dp).padding(top = 22.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
-            Text(tr(language, "nowPlaying"), color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent) }
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
+            }
+            Text(
+                tr(language, "nowPlaying"),
+                color = Muted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) {
+                    Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent)
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         AnimatedContent(
             targetState = showLyrics,
             transitionSpec = {
@@ -924,7 +938,7 @@ private fun NowPlaying(
                     (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 14 })
             },
             label = "coverLyricsTransition",
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1f)
+            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).aspectRatio(1f)
                 .clip(RoundedCornerShape(20.dp)).alpha(0.85f)
         ) { lyricsMode ->
             if (lyricsMode) {
@@ -947,7 +961,7 @@ private fun NowPlaying(
             }
             IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.weight(1f).height(18.dp))
         Slider(value = progress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
             onSeek((seek * duration).toLong()); dragging = false
         }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
