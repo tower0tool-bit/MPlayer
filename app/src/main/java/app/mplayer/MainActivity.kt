@@ -249,6 +249,16 @@ fun MPlayerApp(player: ExoPlayer) {
         mutableStateOf(context.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE)
             .getStringSet("active", emptySet())?.toSet() ?: emptySet())
     }
+    var lyricsResult by remember { mutableStateOf<LyricsResult?>(null) }
+    var lyricsLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedSong, artist, selectedUri, "lyrics" in activePlugins) {
+        lyricsResult = null
+        if (selectedUri != null && "lyrics" in activePlugins) {
+            lyricsLoading = true
+            lyricsResult = runCatching { LyricsRepository.search(selectedSong, artist) }.getOrNull()
+            lyricsLoading = false
+        } else lyricsLoading = false
+    }
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permission = it }
 
     LaunchedEffect(Unit) {
@@ -460,6 +470,8 @@ fun MPlayerApp(player: ExoPlayer) {
                                 title = selectedSong, artist = artist, cover = cover,
                                 playing = isPlaying, position = position, duration = duration,
                                 levels = levels, language = language,
+                                lyrics = lyricsResult, lyricsLoading = lyricsLoading,
+                                lyricsEnabled = "lyrics" in activePlugins,
                                 isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
                                 allowTagEditing = "tag_editor" in activePlugins,
                                 onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
@@ -868,11 +880,13 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, language: String, isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
+    levels: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
+    isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
 ) {
     var showRename by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     var edited by remember(title) { mutableStateOf(title) }
     var seek by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -917,9 +931,43 @@ private fun NowPlaying(
             Spacer(Modifier.width(24.dp))
             IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) { Icon(Icons.Filled.Forward10, null, tint = MainText, modifier = Modifier.size(30.dp)) }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        if (lyricsEnabled) {
+            OutlinedButton(onClick = { showLyrics = true }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)) {
+                Icon(Icons.Filled.MusicNote, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (language == "ru") "Текст песни" else "Lyrics")
+                if (lyricsLoading) { Spacer(Modifier.width(8.dp)); CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         FrequencyVisualizer(levels, playing)
     }
+
+    if (showLyrics) AlertDialog(
+        onDismissRequest = { showLyrics = false },
+        title = { Text(if (language == "ru") "Текст песни" else "Lyrics") },
+        text = {
+            if (lyricsLoading) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+            } else if (lyrics == null) {
+                Text(if (language == "ru") "Текст не найден. Проверь название и исполнителя или попробуй позже." else "Lyrics not found. Check the track title and artist, or try again later.", color = Muted)
+            } else {
+                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(lyrics.lines) { line ->
+                        val activeLine = lyrics.synchronized && line.timeMs != null &&
+                            position >= line.timeMs && (lyrics.lines.firstOrNull { it.timeMs != null && it.timeMs > line.timeMs }?.timeMs?.let { position < it } ?: true)
+                        Text(line.text, color = if (activeLine) Accent else MainText,
+                            fontWeight = if (activeLine) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = if (activeLine) 16.sp else 14.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showLyrics = false }) { Text(if (language == "ru") "Закрыть" else "Close") } },
+        containerColor = Panel, titleContentColor = MainText, textContentColor = Muted
+    )
 
     if (showRename) AlertDialog(
         onDismissRequest = { showRename = false },
