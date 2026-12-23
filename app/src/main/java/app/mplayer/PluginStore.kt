@@ -175,15 +175,28 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
             IconButton(onClick={scope.launch { loadCatalog() }},enabled=!loading){ Icon(Icons.Default.Refresh,null,tint=Color(0xFFB36BFF)) }
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={packagePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/json","text/plain"))},modifier=Modifier.weight(1f),enabled=busyId==null) {
-                Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(6.dp)); Text(if(ru)"Импортировать плагин" else "Import plugin")
-            }
-            OutlinedButton(onClick={showGithubImport=true},modifier=Modifier.weight(1f),enabled=busyId==null) {
-                Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text("GitHub")
-            }
+        OutlinedButton(
+            onClick = { packagePicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/plain")) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = busyId == null,
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Default.UploadFile, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (ru) "Импортировать плагин" else "Import plugin")
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { showGithubImport = true },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = busyId == null,
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Default.CloudDownload, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (ru) "Импортировать с GitHub" else "Import from GitHub")
+        }
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().background(Color(0xFF1A1524),RoundedCornerShape(14.dp)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             listOf("visual" to (if(ru)"Визуал" else "Visual"),"tools" to (if(ru)"Инструменты" else "Tools")).forEach { (key,label) ->
                 Box(Modifier.weight(1f).background(if(selectedCategory==key) Color(0xFFB36BFF).copy(alpha=.20f) else Color.Transparent,RoundedCornerShape(11.dp)).clickable{selectedCategory=key}.padding(vertical=12.dp),contentAlignment=Alignment.Center) {
