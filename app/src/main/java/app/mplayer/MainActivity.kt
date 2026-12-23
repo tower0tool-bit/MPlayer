@@ -1482,6 +1482,15 @@ private fun NowPlaying(
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
 ) {
     var showRename by remember { mutableStateOf(false) }
+    val textMotionPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE)
+    val textMotionStyle = remember { textMotionPrefs.getString("text_motion_style", "fade") ?: "fade" }
+    var typedTitleLength by remember(title, textMotionStyle) { mutableIntStateOf(if (textMotionStyle == "typewriter") 0 else title.length) }
+    LaunchedEffect(title, textMotionStyle) {
+        if (textMotionStyle == "typewriter") {
+            typedTitleLength = 0
+            for (index in title.indices) { delay(24); typedTitleLength = index + 1 }
+        } else typedTitleLength = title.length
+    }
     var showLyrics by remember { mutableStateOf(false) }
     var edited by remember(title) { mutableStateOf(title) }
     var seek by remember { mutableFloatStateOf(0f) }
@@ -1558,7 +1567,20 @@ private fun NowPlaying(
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    AnimatedContent(
+                        targetState = title,
+                        transitionSpec = {
+                            when (textMotionStyle) {
+                                "slide" -> (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(300)) { it / 3 }) togetherWith (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 4 })
+                                "scale" -> (fadeIn(tween(260)) + androidx.compose.animation.scaleIn(tween(300), initialScale = 0.88f)) togetherWith (fadeOut(tween(180)) + androidx.compose.animation.scaleOut(tween(220), targetScale = 1.06f))
+                                "none" -> androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                                else -> fadeIn(tween(300)) togetherWith fadeOut(tween(220))
+                            }
+                        },
+                        label = "textMotionTitle"
+                    ) { animatedTitle ->
+                        Text(if (textMotionStyle == "typewriter" && animatedTitle == title) animatedTitle.take(typedTitleLength) else animatedTitle, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (lyricsEnabled) {
