@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -68,9 +69,6 @@ private val Bg = Color(0xFF0D0A14)
 private val Panel = Color(0xFF1A1524)
 private val Panel2 = Color(0xFF282035)
 private var Accent by mutableStateOf(Color(0xFFB36BFF))
-private var AppGradient by mutableStateOf<androidx.compose.ui.graphics.Brush?>(null)
-private val ThemeColors = listOf(Color(0xFFFF4D4D), Color(0xFFFF8A32), Color(0xFFFFD43B), Color(0xFF65D66E), Color(0xFF35C9B5), Color(0xFF3995FF), Color(0xFF655BFF), Color(0xFFB36BFF))
-private val ThemeGradients = listOf(listOf(Color(0xFF24123D), Color(0xFF7B2CBF)), listOf(Color(0xFF071B35), Color(0xFF1769AA)), listOf(Color(0xFF321018), Color(0xFFB8324A)), listOf(Color(0xFF102B22), Color(0xFF26966A)), listOf(Color(0xFF2D1B0B), Color(0xFFC07832)), listOf(Color(0xFF17152F), Color(0xFF5750A5)), listOf(Color(0xFF30152E), Color(0xFFB34F9B)), listOf(Color(0xFF092C32), Color(0xFF2795A3)), listOf(Color(0xFF252525), Color(0xFF777777)), listOf(Color(0xFF3A2414), Color(0xFFB79B64)))
 private val MainText = Color(0xFFF5F5F5)
 private val Muted = Color(0xFFB9AEC9)
 
@@ -195,15 +193,6 @@ fun MPlayerApp(player: ExoPlayer) {
     }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
-    var visualEffect by remember { mutableStateOf(prefs.getString("visual_effect", "none") ?: "none") }
-    LaunchedEffect(Unit) {
-        Accent = ThemeColors[prefs.getInt("theme_color_index", 7).coerceIn(0, ThemeColors.lastIndex)]
-        val gradientIndex = prefs.getInt("theme_gradient_index", -1)
-        AppGradient = if (gradientIndex in ThemeGradients.indices) {
-            Accent = ThemeGradients[gradientIndex].last()
-            androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[gradientIndex])
-        } else null
-    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf(tr(language, "noTrack")) }
@@ -458,7 +447,8 @@ fun MPlayerApp(player: ExoPlayer) {
                 }
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding).background(Bg)) {
+                AmbientBeatBackground(levels, isPlaying)
                 AnimatedContent(
                     targetState = isNowPlaying to selectedTab,
                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
@@ -466,20 +456,6 @@ fun MPlayerApp(player: ExoPlayer) {
                 ) { state ->
                     if (state.first) {
                         Box(Modifier.fillMaxSize()) {
-                            cover?.let { bitmap ->
-                                Image(
-                                    bitmap.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().blur(38.dp)
-                                )
-                            }
-                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .70f)))
-                            Box(Modifier.fillMaxSize().background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    listOf(Color(0x442B1045), Color(0x990D0A14))
-                                )
-                            ))
                             NowPlaying(
                                 title = selectedSong, artist = artist, cover = cover,
                                 playing = isPlaying, position = position, duration = duration,
@@ -514,8 +490,6 @@ fun MPlayerApp(player: ExoPlayer) {
                             else -> SettingsScreen(
                                 language, context,
                                 onLanguage = { language = it; prefs.edit().putString("language", it).apply() },
-                                visualEffect = visualEffect,
-                                onEffectChange = { visualEffect = it; prefs.edit().putString("visual_effect", it).apply() },
                                 totalListenMs = totalListenMs, statsPlays = statsPlays, statsTracks = statsTracks,
                                 eqBands = eqBands,
                                 onEqBandChange = { index, value -> eqBands[index] = value; prefs.edit().putFloat("eq_band_$"+"{index}", value).apply() },
@@ -527,9 +501,28 @@ fun MPlayerApp(player: ExoPlayer) {
                         }
                     }
                 }
-                WeatherEffectsOverlay(visualEffect)
             }
         }
+    }
+}
+
+@Composable
+private fun AmbientBeatBackground(levels: SnapshotStateList<Float>, playing: Boolean) {
+    val energy = if (playing && levels.isNotEmpty()) levels.average().toFloat().coerceIn(0f, 1f) else 0f
+    val pulse by animateFloatAsState(
+        targetValue = energy,
+        animationSpec = tween(durationMillis = 180),
+        label = "ambientBeatPulse"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val strength = (0.20f + pulse * 0.20f).coerceIn(0.20f, 0.40f)
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(Color(0xFF8E35D8).copy(alpha = strength), Color(0xFF4B237A).copy(alpha = strength * 0.55f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.30f),
+                radius = size.maxDimension * 0.82f
+            )
+        )
     }
 }
 
@@ -695,7 +688,6 @@ private fun PluginInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 @Composable
 private fun SettingsScreen(
     lang: String, context: android.content.Context, onLanguage: (String) -> Unit,
-    visualEffect: String, onEffectChange: (String) -> Unit,
     totalListenMs: Long, statsPlays: Int, statsTracks: Set<String>,
     eqBands: List<Float>, onEqBandChange: (Int, Float) -> Unit,
     bassStrength: Float, onBassChange: (Float) -> Unit,
@@ -704,8 +696,6 @@ private fun SettingsScreen(
     var showGithubDialog by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf("") }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
-    val names = if (lang == "ru") listOf("Красный","Оранжевый","Жёлтый","Зелёный","Бирюзовый","Синий","Индиго","Фиолетовый") else listOf("Red","Orange","Yellow","Green","Teal","Blue","Indigo","Violet")
-    val gradients = if (lang == "ru") listOf("Фиолетовый","Синий","Красный","Зелёный","Оранжевый","Индиго","Розовый","Бирюзовый","Серый","Жёлтый") else listOf("Purple","Blue","Red","Green","Orange","Indigo","Pink","Teal","Gray","Yellow")
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         if (panel == "stats") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -821,58 +811,6 @@ private fun SettingsScreen(
                 SettingsActionCard(if (lang == "ru") "Эквалайзер" else "Equalizer", if (lang == "ru") "Настройка звучания" else "Sound tuning", panel == "equalizer", Modifier.weight(1f)) { panel = "equalizer" }
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                SettingsActionCard(if(lang=="ru") "Темы" else "Themes",if(lang=="ru") "Цвета и градиенты" else "Colors and gradients",panel=="themes",Modifier.weight(1f)) { panel=if(panel=="themes") "" else "themes" }
-                SettingsActionCard(if(lang=="ru") "Эффекты" else "Effects",if(lang=="ru") "Анимация фона" else "Background animation",panel=="effects",Modifier.weight(1f)) { panel=if(panel=="effects") "" else "effects" }
-            }
-            if(panel=="themes") {
-                Spacer(Modifier.height(14.dp))
-                Text(if(lang=="ru") "Цвета радуги" else "Rainbow colors",color=Muted,fontSize=13.sp)
-                Spacer(Modifier.height(10.dp))
-                for(row in 0..1) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    (row*4 until row*4+4).forEach { i ->
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
-                            Accent=ThemeColors[i]; AppGradient=null
-                            prefs.edit().putInt("theme_color_index",i).putInt("theme_gradient_index",-1).apply()
-                        }.padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                            Box(Modifier.size(29.dp).clip(CircleShape).background(ThemeColors[i]))
-                            Text(names[i],color=Muted,fontSize=10.sp,maxLines=1)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(17.dp))
-                Text(if(lang=="ru") "10 градиентов" else "10 gradients",color=Muted,fontSize=13.sp)
-                Spacer(Modifier.height(10.dp))
-                for(row in 0..4) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    (row*2 until row*2+2).forEach { i ->
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Panel).clickable {
-                            AppGradient=androidx.compose.ui.graphics.Brush.verticalGradient(ThemeGradients[i])
-                            Accent=ThemeGradients[i].last()
-                            prefs.edit().putInt("theme_gradient_index",i).apply()
-                        }.padding(11.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp,30.dp).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(ThemeGradients[i])))
-                            Spacer(Modifier.width(7.dp))
-                            Text(gradients[i],color=MainText,fontSize=11.sp,maxLines=1)
-                        }
-                    }
-                }
-            }
-            if(panel=="effects") {
-                Spacer(Modifier.height(14.dp))
-                Text(if(lang=="ru") "Эффекты окружения" else "Ambient effects",color=Muted,fontSize=13.sp)
-                Spacer(Modifier.height(8.dp))
-                val effects=listOf("none" to (if(lang=="ru") "Выключено" else "Off"),"rain" to (if(lang=="ru") "Дождь" else "Rain"),"snow" to (if(lang=="ru") "Снег" else "Snow"),"leaves" to (if(lang=="ru") "Листопад" else "Falling leaves"))
-                effects.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { (key,label) ->
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(visualEffect==key) Accent.copy(alpha=.2f) else Panel).clickable { onEffectChange(key) }.padding(15.dp),contentAlignment=Alignment.Center) {
-                                Text(label,color=if(visualEffect==key) Accent else MainText,fontWeight=FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { panel="permissions" }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Filled.Security,null,tint=Accent,modifier=Modifier.size(25.dp)); Spacer(Modifier.width(13.dp))
@@ -928,28 +866,6 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 }
 
 @Composable
-private fun WeatherEffectsOverlay(effect:String) {
-    if(effect=="none") return
-    val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="ambient")
-    val progress by transition.animateFloat(0f,1f,animationSpec=androidx.compose.animation.core.infiniteRepeatable(animation=tween(if(effect=="rain") 1100 else 5200,easing=androidx.compose.animation.core.LinearEasing)),label="ambientProgress")
-    Canvas(Modifier.fillMaxSize()) {
-        val count=if(effect=="rain") 42 else 28
-        for(i in 0 until count) {
-            val seed=(i*73%101)/101f
-            val x=(seed*size.width+(if(effect=="leaves") progress*42f else 0f))%size.width
-            val y=((i*137f/count+progress)%1f)*size.height
-            when(effect) {
-                "rain" -> drawLine(Accent.copy(alpha=.23f),androidx.compose.ui.geometry.Offset(x,y),androidx.compose.ui.geometry.Offset(x-4f,y+17f),1.3f)
-                "snow" -> drawCircle(Color.White.copy(alpha=.48f),1.5f+(i%3)*.7f,androidx.compose.ui.geometry.Offset(x,y))
-                "leaves" -> rotate((progress*360f+i*37f)%360f,androidx.compose.ui.geometry.Offset(x,y)) {
-                    drawOval(listOf(Color(0xFFE5A34B),Color(0xFFB96B35),Color(0xFF8F9B45))[i%3].copy(alpha=.62f),androidx.compose.ui.geometry.Offset(x-3f,y-6f),androidx.compose.ui.geometry.Size(6f,12f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
     levels: SnapshotStateList<Float>, language: String, isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
@@ -974,7 +890,7 @@ private fun NowPlaying(
             if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent) }
         }
         Spacer(Modifier.height(12.dp))
-        CoverArt(cover, Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(20.dp)), 20.dp, large = true)
+        CoverArt(cover, Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(20.dp)).alpha(0.85f), 20.dp, large = true)
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
