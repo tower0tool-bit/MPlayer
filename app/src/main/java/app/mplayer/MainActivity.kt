@@ -73,6 +73,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.sqrt
+import kotlin.math.sin
+import kotlin.math.cos
 
 private val Bg = Color(0xFF0D0A14)
 private val Panel = Color(0xFF1A1524)
@@ -1372,6 +1374,7 @@ private fun NowPlaying(
             Box(Modifier.fillMaxSize().background(Bg.copy(alpha = 0.78f)))
         }
         if (visualizerEnabled) BackgroundSpectrumVisualizer(levels, playing, Modifier.fillMaxSize())
+        if (playing) AmbientParticleField(levels, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().pointerInput(Unit) {
             var drag = 0f
             detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
@@ -1560,6 +1563,36 @@ private fun MiniWaveform() {
         val heights = listOf(5, 9, 14, 8, 18, 11, 7, 15, 19, 10, 6, 13, 17, 8, 12, 5, 15, 9, 18, 7, 12, 16, 8, 5, 13, 18, 9, 14, 6, 11, 17, 8)
         heights.forEachIndexed { i, h ->
             Box(Modifier.weight(1f).height(h.dp).clip(CircleShape).background(if (i < 11) Accent else Accent.copy(alpha = .35f)))
+        }
+    }
+}
+
+@Composable
+private fun AmbientParticleField(levels: SnapshotStateList<Float>, modifier: Modifier = Modifier) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "ambientParticles")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(12000, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "ambientParticlePhase"
+    )
+    Canvas(modifier) {
+        val count = 30
+        val average = if (levels.isEmpty()) 0.12f else levels.average().toFloat().coerceIn(0.03f, 0.8f)
+        for (i in 0 until count) {
+            val seed = i * 2.3999632f
+            val drift = phase + seed
+            val x = (0.5f + 0.43f * sin(drift * 0.72f + i * 0.31f)).coerceIn(0.03f, 0.97f) * size.width
+            val y = (0.5f + 0.46f * cos(drift * 0.51f + i * 0.19f)).coerceIn(0.04f, 0.96f) * size.height
+            val radius = (1.2f + (i % 4) * 0.65f) * (0.75f + average)
+            val alpha = (0.08f + average * 0.13f) * (0.55f + 0.45f * sin(drift + i).let { (it + 1f) / 2f })
+            drawCircle(
+                color = Accent.copy(alpha = alpha.coerceIn(0.04f, 0.24f)),
+                radius = radius,
+                center = androidx.compose.ui.geometry.Offset(x, y)
+            )
         }
     }
 }
