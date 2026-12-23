@@ -1361,6 +1361,16 @@ private fun NowPlaying(
     val progress = if (duration > 0) if (dragging) seek else (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     Box(Modifier.fillMaxSize()) {
+        // Dynamic Cover Art: softly blurred artwork becomes an ambient backdrop.
+        if (cover != null) {
+            Image(
+                bitmap = cover!!.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(42.dp).alpha(0.30f)
+            )
+            Box(Modifier.fillMaxSize().background(Bg.copy(alpha = 0.78f)))
+        }
         if (visualizerEnabled) BackgroundSpectrumVisualizer(levels, playing, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().pointerInput(Unit) {
             var drag = 0f
