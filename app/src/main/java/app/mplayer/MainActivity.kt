@@ -949,7 +949,9 @@ private fun NowPlaying(
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val lyricsVisible = showLyrics && lyricsEnabled
-                val lyricsSpace = if (lyricsVisible) 98.dp else 0.dp
+                // Reserve a little extra room below the lyrics panel so it sits
+                // visibly higher between the cover and the playback controls.
+                val lyricsSpace = if (lyricsVisible) 130.dp else 0.dp
                 val coverSide = minOf(maxWidth, (maxHeight - lyricsSpace).coerceAtLeast(0.dp) * 0.90f)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
@@ -968,6 +970,7 @@ private fun NowPlaying(
                             lyrics, lyricsLoading, position, language,
                             modifier = Modifier.fillMaxWidth().height(88.dp)
                         )
+                        Spacer(Modifier.height(32.dp))
                     }
                 }
             }
