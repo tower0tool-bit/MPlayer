@@ -99,6 +99,7 @@ private fun tr(lang: String, key: String): String {
         "visualizer" -> if (ru) "АУДИОВИЗУАЛИЗАТОР" else "AUDIO VISUALIZER"
         "language" -> if (ru) "Язык приложения" else "App language"
         "popular" -> if (ru) "Популярное" else "Popular"
+        "search" -> if (ru) "Поиск" else "Search"
         "russian" -> if (ru) "Русский" else "Russian"
         "english" -> if (ru) "Английский" else "English"
         "appearance" -> if (ru) "Внешний вид" else "Appearance"
