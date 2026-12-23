@@ -48,6 +48,15 @@
       "feature": "tag_editor"
     },
     {
+      "id": "cover_art",
+      "name": "Cover Art",
+      "description": "Finds missing album artwork online, caches results locally and lets you choose a cover image manually.",
+      "version": "1.0.0",
+      "category": "Library",
+      "manifest": "cover_art.json",
+      "feature": "cover_art"
+    },
+    {
       "id": "lyrics",
       "name": "Lyrics",
       "description": "Searches for track lyrics and displays synchronized LRC lines in the player.",
