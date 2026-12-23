@@ -833,7 +833,6 @@ private fun SearchScreen(
     onDownload: (OnlineTrack) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var linkInput by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<OnlineTrack>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
@@ -914,7 +913,7 @@ private fun SearchScreen(
                 text = {
                     Text(
                         if (webSource == "hitmo")
-                            "Вы открываете сторонний сайт Hitmo. MPlayer не проверяет права на размещение отдельных треков. Используйте только материалы, которые разрешено скачивать. Загрузка файлов с Hitmo в MPlayer отключена."
+                            "Вы открываете сторонний сайт Hitmo. MPlayer не проверяет права на размещение отдельных треков. Используйте только материалы, которые разрешено скачивать. Если сам сайт предлагает кнопку скачивания, MPlayer сможет принять этот файл через системный загрузчик. Скачивай только материалы, на которые у тебя есть права."
                         else
                             "Jamendo предоставляет музыку на условиях лицензий авторов. Перед скачиванием проверьте условия лицензии конкретной композиции."
                     )
