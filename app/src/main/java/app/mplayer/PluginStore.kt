@@ -88,6 +88,7 @@ fun PluginStoreScreen(language: String, context: Context, onActivePluginsChanged
     var error by remember { mutableStateOf<String?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var wifiAvailable by remember { mutableStateOf(isWifiConnected(context)) }
+    var selectedCategory by remember { mutableStateOf("visual") }
     val scope = rememberCoroutineScope()
     val ru = language == "ru"
     val pluginDir = remember { File(context.filesDir, "plugins").apply { mkdirs() } }
@@ -145,6 +146,21 @@ fun PluginStoreScreen(language: String, context: Context, onActivePluginsChanged
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFFB36BFF))
             }
         }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth().background(Color(0xFF1A1524), RoundedCornerShape(14.dp)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("visual" to (if (ru) "Визуал" else "Visual"),
+                "tools" to (if (ru) "Инструменты" else "Tools")).forEach { (key, label) ->
+                Box(Modifier.weight(1f).background(
+                    if (selectedCategory == key) Color(0xFFB36BFF).copy(alpha = .20f) else Color.Transparent,
+                    RoundedCornerShape(11.dp)
+                ).clickable { selectedCategory = key }.padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, color = if (selectedCategory == key) Color(0xFFB36BFF) else Color(0xFFB9AEC9),
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         if (!wifiAvailable) {
             Text(if (ru) "Мобильный интернет не используется. Подключись к Wi‑Fi для доступа к GitHub." else "Mobile data is never used. Connect to Wi-Fi to access GitHub.",
@@ -161,7 +177,7 @@ fun PluginStoreScreen(language: String, context: Context, onActivePluginsChanged
         } else {
             error?.let { Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.bodySmall) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(catalog, key = { it.id }) { plugin ->
+                items(catalog.filter { if (selectedCategory == "visual") it.category.equals("Visual", true) else !it.category.equals("Visual", true) }, key = { it.id }) { plugin ->
                     val isInstalled = installed.contains(plugin.id) && installedVersion(plugin.id) != null
                     val localVersion = installedVersion(plugin.id)
                     val updateAvailable = isInstalled && localVersion != plugin.version
