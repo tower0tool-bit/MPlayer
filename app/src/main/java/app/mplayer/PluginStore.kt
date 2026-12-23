@@ -50,6 +50,18 @@ private val SUPPORTED_FEATURES = mapOf(
     "themes" to "color_themes",
     "text_motion" to "text_animations"
 )
+private val REQUIRED_CAPABILITIES = mapOf(
+    "equalizer_pro" to setOf("audio.equalizer"),
+    "spectrum_visualizer" to setOf("visualizer.fft", "visualizer.edge_fade"),
+    "bass_booster" to setOf("audio.bass_boost"),
+    "stereo_enhancer" to setOf("audio.virtualizer"),
+    "tag_editor" to setOf("library.title_override"),
+    "lyrics" to setOf("lyrics.lookup"),
+    "cover_art" to setOf("cover_art.lookup"),
+    "waveform" to setOf("visualizer.waveform"),
+    "themes" to setOf("ui.theme"),
+    "text_motion" to setOf("ui.text_animation")
+)
 private val SUPPORTED_CAPABILITIES = setOf(
     "audio.equalizer",
     "visualizer.fft",
@@ -64,11 +76,12 @@ private val SUPPORTED_CAPABILITIES = setOf(
     "ui.text_animation"
 )
 
-private fun isWifiConnected(context: Context): Boolean {
-    val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val network=manager.activeNetwork ?: return false
-    val caps=manager.getNetworkCapabilities(network) ?: return false
-    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+private fun isInternetAvailable(context: Context): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 private fun readLimited(url:String):String {
     val c=URL(url).openConnection().apply { connectTimeout=12000; readTimeout=12000; setRequestProperty("User-Agent","MPlayer-Android") }
@@ -86,8 +99,12 @@ private fun validatePlugin(body:String):JSONObject {
     require(j.optString("version").matches(Regex("[0-9A-Za-z.+_-]{1,32}")))
     val feature=j.optString("feature")
     require(SUPPORTED_FEATURES[id] == feature) { "No native implementation for this plugin" }
-    val caps=j.optJSONArray("capabilities") ?: org.json.JSONArray()
-    for(i in 0 until caps.length()) require(caps.optString(i) in SUPPORTED_CAPABILITIES) { "Unsupported capability" }
+    val caps = j.optJSONArray("capabilities") ?: org.json.JSONArray()
+    val declaredCapabilities = (0 until caps.length()).map { caps.optString(it) }.toSet()
+    require(declaredCapabilities.all { it in SUPPORTED_CAPABILITIES }) { "Unsupported capability" }
+    require(REQUIRED_CAPABILITIES[id].orEmpty().all { it in declaredCapabilities }) {
+        "Required native capability is missing"
+    }
     return j
 }
 private fun normalizeGithubUrl(raw:String):String {
@@ -108,7 +125,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
-    var wifiAvailable by remember { mutableStateOf(isWifiConnected(context)) }
+    var wifiAvailable by remember { mutableStateOf(isInternetAvailable(context)) }
     var selectedCategory by remember { mutableStateOf("visual") }
     var showHelp by remember { mutableStateOf(false) }
     var showGithubImport by remember { mutableStateOf(false) }
@@ -132,8 +149,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
         prefs.edit().putStringSet("installed",installed.toSet()).apply()
     }
     suspend fun loadCatalog() {
-        wifiAvailable=isWifiConnected(context)
-        if(!wifiAvailable){ loading=false; error=if(ru)"Магазин работает только через Wi‑Fi." else "The store uses Wi-Fi only."; return }
+        wifiAvailable=isInternetAvailable(context)
+        if(!wifiAvailable){ loading=false; error=if(ru)"Для магазина требуется подключение к интернету." else "An internet connection is required for the store."; return }
         loading=true; error=null
         try { catalog=withContext(Dispatchers.IO) {
             val j=JSONObject(readLimited(PLUGIN_CATALOG_URL)); require(j.optInt("schemaVersion")==2)
@@ -248,7 +265,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                                 if(isInstalled) TextButton(onClick={installed.remove(plugin.id);active.remove(plugin.id);File(pluginDir,"${plugin.id}.json").delete();prefs.edit().putStringSet("installed",installed.toSet()).putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())}){Text(if(ru)"Удалить" else "Remove")}
                                 Button(onClick={
-                                    scope.launch { wifiAvailable=isWifiConnected(context); if(!wifiAvailable){error=if(ru)"Загрузка из каталога доступна только по Wi‑Fi." else "Catalog downloads require Wi-Fi.";return@launch}
+                                    scope.launch { wifiAvailable=isInternetAvailable(context); if(!wifiAvailable){error=if(ru)"Для загрузки плагина требуется подключение к интернету." else "An internet connection is required to download plugins.";return@launch}
                                         busyId=plugin.id; try { val body=withContext(Dispatchers.IO){readLimited(PLUGIN_BASE_URL+plugin.manifest)}; val m=validatePlugin(body); require(m.getString("id")==plugin.id && m.getString("version")==plugin.version && m.getString("feature")==plugin.feature); savePlugin(body) }
                                         catch(e:Exception){error=if(ru)"Не удалось установить плагин." else "Plugin installation failed."} finally{busyId=null}
                                     }
@@ -326,8 +343,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
         val url=runCatching{normalizeGithubUrl(githubUrl)}.getOrNull()
         if(url==null){error=if(ru)"Поддерживаются только HTTPS-ссылки GitHub." else "Only HTTPS GitHub links are supported."}
         else {showGithubImport=false;scope.launch {
-            wifiAvailable=isWifiConnected(context)
-            if(!wifiAvailable){error=if(ru)"Импорт по ссылке доступен только через Wi‑Fi." else "GitHub import requires Wi-Fi.";return@launch}
+            wifiAvailable=isInternetAvailable(context)
+            if(!wifiAvailable){error=if(ru)"Для импорта по ссылке требуется подключение к интернету." else "An internet connection is required for GitHub import.";return@launch}
             busyId="github"
             try{val body=withContext(Dispatchers.IO){readLimited(url)};withContext(Dispatchers.IO){validatePlugin(body)};savePlugin(body);error=if(ru)"Плагин импортирован." else "Plugin imported."}
             catch(e:Exception){error=if(ru)"Не удалось импортировать пакет. Проверь ссылку и манифест." else "Import failed. Check the URL and manifest."}
