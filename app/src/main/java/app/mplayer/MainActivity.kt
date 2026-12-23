@@ -41,6 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -277,6 +279,7 @@ fun MPlayerApp(player: ExoPlayer) {
     }
     val audioPermissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> audioPermissionGranted = granted }
     val levels = remember { mutableStateListOf<Float>().apply { repeat(40) { add(0.02f) } } }
+    val waveformSamples = remember { mutableStateListOf<Float>().apply { repeat(128) { add(0.02f) } } }
     var sessionId by remember { mutableIntStateOf(player.audioSessionId) }
     var activePlugins by remember {
         mutableStateOf(context.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE)
@@ -398,14 +401,27 @@ fun MPlayerApp(player: ExoPlayer) {
 
     DisposableEffect(player, permission, sessionId, isPlaying, activePlugins) {
         var visualizer: Visualizer? = null
-        if ("spectrum_visualizer" in activePlugins && permission && sessionId > 0 && isPlaying) {
+        if (("spectrum_visualizer" in activePlugins || "waveform" in activePlugins) && permission && sessionId > 0 && isPlaying) {
             try {
                 @Suppress("DEPRECATION")
                 val effect = Visualizer(sessionId)
                 @Suppress("DEPRECATION")
                 effect.captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
                 effect.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, rate: Int) = Unit
+                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, rate: Int) {
+                        if (waveform == null || waveform.isEmpty() || "waveform" !in activePlugins) return
+                        val output = FloatArray(waveformSamples.size) { index ->
+                            val start = index * waveform.size / waveformSamples.size
+                            val end = ((index + 1) * waveform.size / waveformSamples.size).coerceAtLeast(start + 1).coerceAtMost(waveform.size)
+                            var peak = 0f
+                            for (sampleIndex in start until end) {
+                                val amplitude = kotlin.math.abs((waveform[sampleIndex].toInt() and 0xFF) - 128) / 128f
+                                if (amplitude > peak) peak = amplitude
+                            }
+                            peak.coerceIn(0.025f, 1f)
+                        }
+                        Handler(Looper.getMainLooper()).post { output.forEachIndexed { i, value -> waveformSamples[i] = value } }
+                    }
                     override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, rate: Int) {
                         if (fft == null || fft.size < 16) return
                         val output = FloatArray(levels.size)
@@ -520,7 +536,7 @@ fun MPlayerApp(player: ExoPlayer) {
                             NowPlaying(
                                 title = selectedSong, artist = artist, cover = cover,
                                 playing = isPlaying, position = position, duration = duration,
-                                levels = levels, visualizerEnabled = "spectrum_visualizer" in activePlugins, language = language,
+                                levels = levels, visualizerEnabled = "spectrum_visualizer" in activePlugins, waveformEnabled = "waveform" in activePlugins, waveformSamples = waveformSamples, language = language,
                                 lyrics = lyricsResult, lyricsLoading = lyricsLoading,
                                 lyricsEnabled = "lyrics" in activePlugins,
                                 isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
@@ -1425,7 +1441,7 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
+    levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, waveformEnabled: Boolean, waveformSamples: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean,
     isFavorite: Boolean, allowTagEditing: Boolean, allowCoverEditing: Boolean, onSelectCover: () -> Unit, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onPreviousTrack: () -> Unit, onNextTrack: () -> Unit,
@@ -1527,9 +1543,16 @@ private fun NowPlaying(
                 animationSpec = tween(durationMillis = 480, easing = androidx.compose.animation.core.LinearEasing),
                 label = "smoothPlaybackProgress"
             )
-            Slider(value = if (dragging) seek else smoothProgress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
-                onSeek((seek * duration).toLong()); dragging = false
-            }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
+            if (waveformEnabled) {
+                TrackWaveform(samples = waveformSamples, progress = progress, enabled = duration > 0,
+                    onSeek = { fraction -> seek = fraction; dragging = false; onSeek((fraction * duration).toLong()) },
+                    onDragSeek = { fraction -> seek = fraction; dragging = true },
+                    onDragFinished = { onSeek((seek * duration).toLong()); dragging = false })
+            } else {
+                Slider(value = if (dragging) seek else smoothProgress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
+                    onSeek((seek * duration).toLong()); dragging = false
+                }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(timeLabel(if (dragging) (seek * duration).toLong() else position), color = Muted, fontSize = 11.sp)
                 Text(timeLabel(duration), color = Muted, fontSize = 11.sp)
@@ -1630,6 +1653,46 @@ private fun CoverArt(bitmap: Bitmap?, modifier: Modifier, radius: androidx.compo
     Box(modifier.clip(RoundedCornerShape(radius)).background(Color(0xFF302342)), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize())
         else Icon(Icons.Filled.GraphicEq, null, tint = Accent, modifier = Modifier.size(if (large) 92.dp else 30.dp))
+    }
+}
+
+@Composable
+private fun TrackWaveform(
+    samples: List<Float>, progress: Float, enabled: Boolean,
+    onSeek: (Float) -> Unit, onDragSeek: (Float) -> Unit, onDragFinished: () -> Unit
+) {
+    Canvas(
+        Modifier.fillMaxWidth().height(58.dp)
+            .pointerInput(enabled, samples.size) {
+                if (enabled) detectTapGestures { point ->
+                    onSeek((point.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(enabled, samples.size) {
+                if (enabled) detectDragGestures(onDragEnd = onDragFinished, onDragCancel = onDragFinished) { change, _ ->
+                    onDragSeek((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        if (samples.isEmpty()) return@Canvas
+        val centerY = size.height / 2f
+        val step = size.width / samples.size
+        val barWidth = (step * .58f).coerceAtLeast(1.5f)
+        samples.forEachIndexed { index, raw ->
+            val amplitude = raw.coerceIn(.035f, 1f)
+            val barHeight = (size.height * .88f * amplitude).coerceAtLeast(3.dp.toPx())
+            val x = index * step + (step - barWidth) / 2f
+            val fraction = index.toFloat() / samples.size
+            drawRoundRect(
+                color = if (fraction <= progress) Accent else Accent.copy(alpha = .28f),
+                topLeft = androidx.compose.ui.geometry.Offset(x, centerY - barHeight / 2f),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+            )
+        }
+        val playheadX = size.width * progress.coerceIn(0f, 1f)
+        drawLine(Color.White.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(playheadX, 0f),
+            androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 1.5.dp.toPx())
     }
 }
 
