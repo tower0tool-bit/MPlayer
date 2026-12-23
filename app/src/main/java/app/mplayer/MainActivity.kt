@@ -932,7 +932,7 @@ private fun SearchScreen(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (lang == "ru") "Прямые аудиоссылки можно скачать. Ссылки стриминговых сервисов распознаются и используются для поиска доступных легальных версий; защищённые потоки не обходятся." else "Direct audio URLs can be downloaded. Streaming links are resolved to find permitted versions; protected streams are not bypassed.",
+            if (lang == "ru") "В Hitmo открой страницу нужного трека и нажми предлагаемую сайтом кнопку скачивания. Файл попадёт в папку Музыка/MPlayer." else "Open a track on Hitmo and use the site's own download button. The file will be saved to Music/MPlayer.",
             color = Muted, fontSize = 11.sp, lineHeight = 16.sp
         )
         Spacer(Modifier.height(10.dp))
