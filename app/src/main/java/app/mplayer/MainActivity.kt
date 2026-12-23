@@ -272,6 +272,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val libraryScanScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { applyMPlayerPalette(context.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE).getString("theme_id", "purple") ?: "purple") }
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -667,8 +668,10 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = {
                                     if (audioPermissionGranted) {
-                                        deviceTracks = runCatching { withContext(Dispatchers.IO) { readDeviceTracks(context) } }
-                                            .getOrDefault(emptyList())
+                                        libraryScanScope.launch {
+                                            deviceTracks = runCatching { withContext(Dispatchers.IO) { readDeviceTracks(context) } }
+                                                .getOrDefault(emptyList())
+                                        }
                                     } else audioPermissionRequest.launch(audioPermission)
                                 },
                                 onOpenTrack = { playDeviceTrack(it) },
