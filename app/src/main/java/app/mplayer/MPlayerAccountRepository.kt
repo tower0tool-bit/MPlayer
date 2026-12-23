@@ -22,12 +22,13 @@ object MPlayerAccountRepository {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun hasSession(context: Context) = !prefs(context).getString("access_token", null).isNullOrBlank()
 
-    suspend fun signUp(email: String, password: String): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun signUp(context: Context, email: String, password: String): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val json = request("/auth/v1/signup", JSONObject().put("email", email).put("password", password), null)
             val access = json.optString("access_token")
-            if (access.isNotBlank()) {
-                // Signup may return a session when email confirmation is disabled.
+            val userId = json.optJSONObject("user")?.optString("id").orEmpty()
+            if (access.isNotBlank() && userId.isNotBlank()) {
+                prefs(context).edit().putString("access_token", access).putString("user_id", userId).apply()
                 true
             } else false
         }
