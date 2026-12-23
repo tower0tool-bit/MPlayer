@@ -47,7 +47,8 @@ private val SUPPORTED_FEATURES = mapOf(
     "lyrics" to "lyrics",
     "cover_art" to "cover_art",
     "waveform" to "waveform",
-    "themes" to "color_themes"
+    "themes" to "color_themes",
+    "text_motion" to "text_animations"
 )
 private val SUPPORTED_CAPABILITIES = setOf(
     "audio.equalizer",
@@ -59,7 +60,8 @@ private val SUPPORTED_CAPABILITIES = setOf(
     "lyrics.lookup",
     "cover_art.lookup",
     "visualizer.waveform",
-    "ui.theme"
+    "ui.theme",
+    "ui.text_animation"
 )
 
 private fun isWifiConnected(context: Context): Boolean {
@@ -112,6 +114,9 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     var showGithubImport by remember { mutableStateOf(false) }
     var githubUrl by remember { mutableStateOf("") }
     var showThemesDialog by remember { mutableStateOf(false) }
+    var showTextMotionDialog by remember { mutableStateOf(false) }
+    var selectedTextMotion by remember { mutableStateOf(prefs.getString("text_motion_style","fade") ?: "fade") }
+    val textMotionOptions = listOf("fade" to "Плавное появление", "slide" to "Сдвиг", "scale" to "Увеличение", "typewriter" to "По буквам", "none" to "Без анимации")
     var selectedTheme by remember { mutableStateOf(prefs.getString("theme_id","purple") ?: "purple") }
     val themeOptions = listOf("purple" to "Фиолетовая", "blue" to "Синяя", "green" to "Зелёная", "red" to "Красная", "orange" to "Оранжевая", "pink" to "Розовая", "cyan" to "Бирюзовая", "white" to "Серая")
     val scope=rememberCoroutineScope()
@@ -232,6 +237,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                                     Text("${plugin.category} • v${plugin.version}",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
                                 }
                                 if(isInstalled && plugin.id=="themes") IconButton(onClick={showThemesDialog=true}) { Icon(Icons.Default.Settings,contentDescription=if(ru)"Темы" else "Themes",tint=Color(0xFFB36BFF)) }
+                                if(isInstalled && plugin.id=="text_motion") IconButton(onClick={showTextMotionDialog=true}) { Icon(Icons.Default.Settings,contentDescription=if(ru)"Анимация текста" else "Text animation",tint=Color(0xFFB36BFF)) }
                                 if(isInstalled) Text(if(ru)"Установлен" else "Installed",color=Color(0xFFB36BFF),style=MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.height(10.dp)); Text(plugin.description,color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
@@ -289,6 +295,28 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
             }
         },
         confirmButton={TextButton(onClick={showThemesDialog=false}){Text("OK")}},
+        containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color(0xFFB9AEC9)
+    )
+
+
+    if(showTextMotionDialog) AlertDialog(
+        onDismissRequest={showTextMotionDialog=false},
+        title={Text(if(ru)"Анимация текста" else "Text animation")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            textMotionOptions.forEach { (id,label) ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    selectedTextMotion=id
+                    prefs.edit().putString("text_motion_style",id).apply()
+                    showTextMotionDialog=false
+                }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text(if(ru) label else when(id) {
+                        "fade"->"Fade"; "slide"->"Slide"; "scale"->"Scale"; "typewriter"->"Typewriter"; else->"None"
+                    },modifier=Modifier.weight(1f),color=Color.White)
+                    if(selectedTextMotion==id) Icon(Icons.Default.Settings,null,tint=Color(0xFFB36BFF))
+                }
+            }
+        }},
+        confirmButton={TextButton(onClick={showTextMotionDialog=false}){Text("OK")}},
         containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color(0xFFB9AEC9)
     )
 
