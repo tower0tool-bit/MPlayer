@@ -27,8 +27,14 @@ class AudioEffectsController(
                 equalizer = Equalizer(0, audioSessionId).apply {
                     val range = bandLevelRange
                     for (band in 0 until numberOfBands.toInt()) {
-                        val value = bandLevels.getOrElse(band) { 0 }
-                        setBandLevel(band.toShort(), value.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+                        // UI values are -15..+15; scale them to the full range exposed by this device.
+                        val uiValue = bandLevels.getOrElse(band) { 0 }.coerceIn(-150, 150)
+                        val targetMillibels = if (uiValue < 0) {
+                            (range[0].toInt() * (uiValue / 150f)).toInt()
+                        } else {
+                            (range[1].toInt() * (uiValue / 150f)).toInt()
+                        }
+                        setBandLevel(band.toShort(), targetMillibels.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
                     }
                     enabled = true
                 }
