@@ -24,7 +24,7 @@ object MPlayerAccountRepository {
 
     suspend fun signUp(context: Context, email: String, password: String): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
-            val json = request("/auth/v1/signup", JSONObject().put("email", email).put("password", password), null)
+            val json = request("/auth/v1/signup", JSONObject().put("email", email).put("password", password), null) as JSONObject
             val access = json.optString("access_token")
             val userId = json.optJSONObject("user")?.optString("id").orEmpty()
             if (access.isNotBlank() && userId.isNotBlank()) {
@@ -37,7 +37,7 @@ object MPlayerAccountRepository {
     suspend fun signIn(context: Context, email: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val json = request("/auth/v1/token?grant_type=password",
-                JSONObject().put("email", email).put("password", password), null)
+                JSONObject().put("email", email).put("password", password), null) as JSONObject
             val access = json.optString("access_token")
             val userId = json.optJSONObject("user")?.optString("id").orEmpty()
             check(access.isNotBlank() && userId.isNotBlank()) { "Supabase did not return a session." }
@@ -62,6 +62,7 @@ object MPlayerAccountRepository {
                     .put("avatar_url", avatarUrl.trim().take(500))
                 request("/rest/v1/mplayer_profiles?on_conflict=id", body, token, "POST",
                     mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
+                Unit
             }
         }
 
