@@ -19,12 +19,12 @@ data class PopularTrack(
 /**
  * Shared chart backend.
  *
- * Configure SUPABASE_URL and SUPABASE_ANON_KEY after creating the free Supabase project.
- * Only the public anon key belongs here; never put a service_role key in the Android app.
+ * Uses the public Supabase publishable key only.
+ * Never put a secret/service_role key in the Android app.
  */
 object PopularChartRepository {
-    private const val SUPABASE_URL = ""
-    private const val SUPABASE_ANON_KEY = ""
+    private const val SUPABASE_URL = "https://hpllpetkymzmowaodudf.supabase.co"
+    private const val SUPABASE_ANON_KEY = "sb_publishable_E2O02foG6vCvGVKqc4hVGg_Ui1pv_aa"
 
     val isConfigured: Boolean
         get() = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY.isNotBlank()
