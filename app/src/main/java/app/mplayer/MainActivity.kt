@@ -825,6 +825,7 @@ private fun SearchScreen(
     onDownload: (OnlineTrack) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var linkInput by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<OnlineTrack>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
@@ -867,6 +868,47 @@ private fun SearchScreen(
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
             ) { Icon(Icons.Filled.ArrowForward, if (lang == "ru") "Искать" else "Search") }
         }
+        Spacer(Modifier.height(14.dp))
+        Text(if (lang == "ru") "Загрузка по ссылке" else "Download from link", color = MainText, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = linkInput,
+                onValueChange = { linkInput = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text(if (lang == "ru") "Вставь ссылку на трек или аудио" else "Paste a track or audio link") },
+                leadingIcon = { Icon(Icons.Filled.Link, null, tint = Accent) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent, unfocusedBorderColor = Panel2,
+                    focusedTextColor = MainText, unfocusedTextColor = MainText,
+                    focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted
+                )
+            )
+            FilledIconButton(
+                onClick = {
+                    val link = linkInput.trim()
+                    if (link.startsWith("https://") || link.startsWith("http://")) scope.launch {
+                        loading = true
+                        searched = true
+                        error = false
+                        val found = runCatching { OnlineMusicRepository.resolveLink(link) }
+                        results = found.getOrDefault(emptyList())
+                        error = found.isFailure
+                        loading = false
+                    } else {
+                        error = true
+                        searched = true
+                    }
+                },
+                enabled = linkInput.trim().length > 8 && !loading,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
+            ) { Icon(Icons.Filled.Download, if (lang == "ru") "Найти трек по ссылке" else "Resolve link") }
+        }
+        Text(
+            if (lang == "ru") "Прямые аудиоссылки можно скачать. Ссылки стриминговых сервисов распознаются и используются для поиска доступных легальных версий; защищённые потоки не обходятся." else "Direct audio URLs can be downloaded. Streaming links are resolved to find permitted versions; protected streams are not bypassed.",
+            color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             if (lang == "ru") "Поиск по SoundCloud, VK, Яндекс Музыке, Звуку, Spotify и другим сайтам. Стрелка откроет страницу источника; скачивание доступно только там, где оно разрешено." else "Search SoundCloud, VK, Yandex Music, ZVUK, Spotify and more. Open source pages with the arrow; downloads are enabled only where permitted.",
