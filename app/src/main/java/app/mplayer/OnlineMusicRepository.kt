@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -32,7 +34,60 @@ object OnlineMusicRepository {
         val results = mutableListOf<OnlineTrack>()
         runCatching { searchApple(term) }.getOrNull()?.let(results::addAll)
         runCatching { searchArchive(term) }.getOrNull()?.let(results::addAll)
-        results.distinctBy { it.id }.take(30)
+        runCatching { searchProviderPages(term) }.getOrNull()?.let(results::addAll)
+        results.distinctBy { it.id }.take(50)
+    }
+
+
+    private data class WebProvider(val name: String, val domain: String)
+
+    private suspend fun searchProviderPages(query: String): List<OnlineTrack> = coroutineScope {
+        val providers = listOf(
+            WebProvider("SoundCloud", "soundcloud.com"),
+            WebProvider("VK Музыка", "vk.com"),
+            WebProvider("Яндекс Музыка", "music.yandex.ru"),
+            WebProvider("Звук", "zvuk.com"),
+            WebProvider("Spotify", "open.spotify.com"),
+            WebProvider("Bandcamp", "bandcamp.com"),
+            WebProvider("Jamendo", "jamendo.com")
+        )
+        providers.map { provider ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    val q = "site:\${provider.domain} \"$query\""
+                    val endpoint = "https://www.bing.com/search?format=rss&q=\${enc(q)}"
+                    val xml = read(URL(endpoint))
+                    Regex("(?is)<item>(.*?)</item>").findAll(xml).take(4).mapNotNull { match ->
+                        val item = match.groupValues[1]
+                        val title = xmlTag(item, "title")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val link = xmlTag(item, "link")?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+                        val host = runCatching { URL(link).host.lowercase() }.getOrDefault("")
+                        if (host != provider.domain && !host.endsWith(".\${provider.domain}")) return@mapNotNull null
+                        val description = xmlTag(item, "description").orEmpty()
+                        OnlineTrack(
+                            id = "web:\${provider.domain}:\${link.hashCode()}",
+                            title = title,
+                            artist = description.take(180),
+                            album = provider.name,
+                            artworkUrl = null,
+                            previewUrl = null,
+                            storeUrl = link,
+                            fullUrl = null,
+                            downloadUrl = null,
+                            source = "Веб-поиск • \${provider.name}",
+                            durationMs = 0L
+                        )
+                    }.toList()
+                }.getOrDefault(emptyList())
+            }
+        }.flatMap { it.await() }
+    }
+
+    private fun xmlTag(source: String, tag: String): String? {
+        val raw = Regex("(?is)<\$tag[^>]*>(.*?)</\$tag>").find(source)?.groupValues?.get(1) ?: return null
+        return raw.replace("<![CDATA[", "").replace("]]>", "")
+            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").trim()
     }
 
     private fun searchApple(query: String): List<OnlineTrack> {
