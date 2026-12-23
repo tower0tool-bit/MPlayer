@@ -142,61 +142,6 @@ object OnlineMusicRepository {
         }
     }
 
-    suspend fun resolveLink(rawLink: String): List<OnlineTrack> = withContext(Dispatchers.IO) {
-        val link = rawLink.trim()
-        val parsed = runCatching { URL(link) }.getOrNull()
-            ?: throw IllegalArgumentException("Нужна корректная ссылка")
-        if (parsed.protocol != "https" && parsed.protocol != "http") throw IllegalArgumentException("Поддерживаются только HTTP(S)-ссылки")
-        val host = parsed.host.lowercase()
-        if (host.isBlank()) throw IllegalArgumentException("Некорректный адрес")
-
-        val audioPath = parsed.path.lowercase()
-        val audioExt = listOf(".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus")
-            .firstOrNull { audioPath.endsWith(it) }
-        if (audioExt != null) {
-            val name = parsed.path.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Online audio" }
-            return@withContext listOf(OnlineTrack(
-                id = "direct:${link.hashCode()}", title = name, artist = host, album = "Прямая ссылка",
-                artworkUrl = null, previewUrl = link, storeUrl = link, fullUrl = link, downloadUrl = link,
-                source = "Прямая аудиоссылка", durationMs = 0L
-            ))
-        }
-
-        if (host.endsWith("music.apple.com")) {
-            throw IllegalArgumentException("Apple Music больше не поддерживается в поиске MPlayer")
-        }
-
-        val html = runCatching { read(URL(link)) }.getOrNull().orEmpty()
-        fun meta(property: String): String? {
-            val patterns = listOf(
-                Regex("""(?is)<meta[^>]+property=["']$property["'][^>]+content=["'](.*?)["'][^>]*>"""),
-                Regex("""(?is)<meta[^>]+content=["'](.*?)["'][^>]+property=["']$property["'][^>]*>""")
-            )
-            return patterns.firstNotNullOfOrNull { it.find(html)?.groupValues?.get(1) }
-                ?.replace("&amp;", "&")?.replace("&quot;", "\"")?.trim()
-        }
-        val pageTitle = meta("og:title") ?: Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1)?.trim()
-        val description = meta("og:description").orEmpty()
-        val cleanTitle = pageTitle?.replace(Regex("\\s*[|•–-]\\s*(Spotify|YouTube|SoundCloud|Яндекс Музыка|VK Музыка).*", RegexOption.IGNORE_CASE), "")?.trim()
-        if (cleanTitle.isNullOrBlank()) {
-            return@withContext listOf(OnlineTrack(
-                id = "link:${link.hashCode()}", title = "Ссылка на музыкальную площадку",
-                artist = host, album = "Откройте источник", artworkUrl = null, previewUrl = null,
-                storeUrl = link, fullUrl = null, downloadUrl = null, source = "Внешняя площадка",
-                durationMs = 0L
-            ))
-        }
-        val archive = runCatching { searchArchive(cleanTitle) }.getOrDefault(emptyList())
-        val sourceTrack = OnlineTrack(
-            id = "link:${link.hashCode()}", title = cleanTitle,
-            artist = description.take(160).ifBlank { host }, album = host,
-            artworkUrl = meta("og:image")?.takeIf { it.startsWith("https://") },
-            previewUrl = null, storeUrl = link, fullUrl = null, downloadUrl = null,
-            source = "Ссылка • распознано по странице", durationMs = 0L
-        )
-        (archive + sourceTrack).distinctBy { it.id }.take(25)
-    }
-
     suspend fun loadArtwork(url: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
             val connection = URL(url).openConnection() as HttpURLConnection
