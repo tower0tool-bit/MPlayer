@@ -1374,7 +1374,6 @@ private fun NowPlaying(
             Box(Modifier.fillMaxSize().background(Bg.copy(alpha = 0.78f)))
         }
         if (visualizerEnabled) BackgroundSpectrumVisualizer(levels, playing, Modifier.fillMaxSize())
-        if (playing) AmbientParticleField(levels, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().pointerInput(Unit) {
             var drag = 0f
             detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
@@ -1420,6 +1419,7 @@ private fun NowPlaying(
                             20.dp,
                             large = true
                         )
+                        if (playing) AmbientParticleField(levels, Modifier.size(coverSide))
                     }
                     if (lyricsVisible) {
                         LyricsCoverPanel(
@@ -1579,17 +1579,17 @@ private fun AmbientParticleField(levels: SnapshotStateList<Float>, modifier: Mod
         label = "ambientParticlePhase"
     )
     Canvas(modifier) {
-        val count = 30
+        val count = 54
         val average = if (levels.isEmpty()) 0.12f else levels.average().toFloat().coerceIn(0.03f, 0.8f)
         for (i in 0 until count) {
             val seed = i * 2.3999632f
             val drift = phase + seed
             val x = (0.5f + 0.43f * sin(drift * 0.72f + i * 0.31f)).coerceIn(0.03f, 0.97f) * size.width
             val y = (0.5f + 0.46f * cos(drift * 0.51f + i * 0.19f)).coerceIn(0.04f, 0.96f) * size.height
-            val radius = (1.2f + (i % 4) * 0.65f) * (0.75f + average)
-            val alpha = (0.08f + average * 0.13f) * (0.55f + 0.45f * sin(drift + i).let { (it + 1f) / 2f })
+            val radius = (1.8f + (i % 5) * 0.9f) * (0.85f + average)
+            val alpha = (0.30f + average * 0.20f) * (0.55f + 0.45f * sin(drift + i).let { (it + 1f) / 2f })
             drawCircle(
-                color = Accent.copy(alpha = alpha.coerceIn(0.04f, 0.24f)),
+                color = Accent.copy(alpha = alpha.coerceIn(0.18f, 0.48f)),
                 radius = radius,
                 center = androidx.compose.ui.geometry.Offset(x, y)
             )
