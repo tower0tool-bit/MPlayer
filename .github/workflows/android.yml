@@ -26,6 +26,8 @@ jobs:
           gradle-version: '8.13'
 
       - name: Build APK
+        env:
+          MPLAYER_BUILD_NUMBER: ${{ github.run_number }}
         run: gradle assembleDebug
 
       - name: Upload APK
