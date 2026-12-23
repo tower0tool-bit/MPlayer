@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "cover_art",
+  "name": "Cover Art",
+  "version": "1.0.0",
+  "feature": "cover_art",
+  "description": "Finds missing album artwork online, caches results locally and lets you choose a cover image manually.",
+  "capabilities": ["cover_art.lookup"],
+  "settings": {"fields": ["automatic_lookup", "manual_selection", "local_cache"]}
+}
