@@ -392,7 +392,7 @@ fun MPlayerApp(player: ExoPlayer) {
         onBackground = MainText, onSurface = MainText
     )) {
         Scaffold(
-            modifier = Modifier.fillMaxSize().background(AppGradient ?: androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Bg, Bg))),
+            modifier = Modifier.fillMaxSize().background(Bg),
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
