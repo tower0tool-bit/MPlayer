@@ -46,7 +46,7 @@ object PopularChartRepository {
                 .put("p_artist", artist.take(160))
                 .put("p_device_id", deviceId(context))
             runCatching {
-                request("mplayer_record_play", body).let { it.optBoolean("result", false) }
+                (request("mplayer_record_play", body) as? JSONObject)?.optBoolean("result", false) ?: false
             }.getOrDefault(false)
         }
 
