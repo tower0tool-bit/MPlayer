@@ -3,6 +3,15 @@
   "runtime": "mplayer-native-v1",
   "plugins": [
     {
+      "id": "text_motion",
+      "name": "Text Motion",
+      "description": "Customize how prominent text appears: fade, slide, scale, typewriter or no animation.",
+      "version": "1.0.0",
+      "category": "Visual",
+      "manifest": "text_motion.json",
+      "feature": "text_animations"
+    },
+    {
       "id": "themes",
       "name": "Themes",
       "description": "Color palettes for the entire MPlayer interface. Open the gear to choose a color.",
