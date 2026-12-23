@@ -125,7 +125,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
-    var wifiAvailable by remember { mutableStateOf(isInternetAvailable(context)) }
+    var internetAvailable by remember { mutableStateOf(isInternetAvailable(context)) }
     var selectedCategory by remember { mutableStateOf("visual") }
     var showHelp by remember { mutableStateOf(false) }
     var showGithubImport by remember { mutableStateOf(false) }
@@ -149,8 +149,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
         prefs.edit().putStringSet("installed",installed.toSet()).apply()
     }
     suspend fun loadCatalog() {
-        wifiAvailable=isInternetAvailable(context)
-        if(!wifiAvailable){ loading=false; error=if(ru)"Для магазина требуется подключение к интернету." else "An internet connection is required for the store."; return }
+        internetAvailable=isInternetAvailable(context)
+        if(!internetAvailable){ loading=false; error=if(ru)"Для магазина требуется подключение к интернету." else "An internet connection is required for the store."; return }
         loading=true; error=null
         try { catalog=withContext(Dispatchers.IO) {
             val j=JSONObject(readLimited(PLUGIN_CATALOG_URL)); require(j.optInt("schemaVersion")==2)
@@ -159,7 +159,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                 require(id.matches(Regex("[a-z0-9_]{2,40}")) && manifest=="$id.json" && SUPPORTED_FEATURES[id]==feature)
                 StorePlugin(id,x.getString("name"),x.getString("description"),x.getString("version"),x.optString("category","Tools"),manifest,feature)
             }
-        } } catch(e:Exception){ error=if(ru)"Не удалось загрузить каталог. Проверь Wi‑Fi." else "Could not load catalog. Check Wi-Fi." }
+        } } catch(e:Exception){ error=if(ru)"Не удалось загрузить каталог. Проверь подключение к интернету." else "Could not load catalog. Check your internet connection." }
         finally { loading=false }
     }
     val packagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -265,11 +265,11 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                                 if(isInstalled) TextButton(onClick={installed.remove(plugin.id);active.remove(plugin.id);File(pluginDir,"${plugin.id}.json").delete();prefs.edit().putStringSet("installed",installed.toSet()).putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())}){Text(if(ru)"Удалить" else "Remove")}
                                 Button(onClick={
-                                    scope.launch { wifiAvailable=isInternetAvailable(context); if(!wifiAvailable){error=if(ru)"Для загрузки плагина требуется подключение к интернету." else "An internet connection is required to download plugins.";return@launch}
+                                    scope.launch { internetAvailable=isInternetAvailable(context); if(!internetAvailable){error=if(ru)"Для загрузки плагина требуется подключение к интернету." else "An internet connection is required to download plugins.";return@launch}
                                         busyId=plugin.id; try { val body=withContext(Dispatchers.IO){readLimited(PLUGIN_BASE_URL+plugin.manifest)}; val m=validatePlugin(body); require(m.getString("id")==plugin.id && m.getString("version")==plugin.version && m.getString("feature")==plugin.feature); savePlugin(body) }
                                         catch(e:Exception){error=if(ru)"Не удалось установить плагин." else "Plugin installation failed."} finally{busyId=null}
                                     }
-                                },enabled=busyId==null && wifiAvailable) { if(busyId==plugin.id) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp) else Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text(if(isInstalled){if(ru)"Обновить" else "Update"}else{if(ru)"Установить" else "Install"}) }
+                                },enabled=busyId==null && internetAvailable) { if(busyId==plugin.id) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp) else Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text(if(isInstalled){if(ru)"Обновить" else "Update"}else{if(ru)"Установить" else "Install"}) }
                             }
                         }
                     }
@@ -343,8 +343,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
         val url=runCatching{normalizeGithubUrl(githubUrl)}.getOrNull()
         if(url==null){error=if(ru)"Поддерживаются только HTTPS-ссылки GitHub." else "Only HTTPS GitHub links are supported."}
         else {showGithubImport=false;scope.launch {
-            wifiAvailable=isInternetAvailable(context)
-            if(!wifiAvailable){error=if(ru)"Для импорта по ссылке требуется подключение к интернету." else "An internet connection is required for GitHub import.";return@launch}
+            internetAvailable=isInternetAvailable(context)
+            if(!internetAvailable){error=if(ru)"Для импорта по ссылке требуется подключение к интернету." else "An internet connection is required for GitHub import.";return@launch}
             busyId="github"
             try{val body=withContext(Dispatchers.IO){readLimited(url)};withContext(Dispatchers.IO){validatePlugin(body)};savePlugin(body);error=if(ru)"Плагин импортирован." else "Plugin imported."}
             catch(e:Exception){error=if(ru)"Не удалось импортировать пакет. Проверь ссылку и манифест." else "Import failed. Check the URL and manifest."}
@@ -353,7 +353,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     }){Text(if(ru)"Импортировать" else "Import")}},dismissButton={TextButton(onClick={showGithubImport=false}){Text(if(ru)"Отмена" else "Cancel")}},containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color.White)
     if(showHelp) AlertDialog(onDismissRequest={showHelp=false},title={Text(if(ru)"Как устанавливать плагины?" else "How to install plugins?")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text(if(ru)"Из каталога: выбери категорию и нажми «Установить». Для каталога требуется Wi‑Fi." else "Catalog: choose a category and tap Install. Wi-Fi is required.")
+            Text(if(ru)"Из каталога: выбери категорию и нажми «Установить». Для каталога требуется подключение к интернету." else "Catalog: choose a category and tap Install. An internet connection is required.")
             Text(if(ru)"Нажми «Импортировать плагин» и выбери JSON-манифест или ZIP-архив с одним JSON-манифестом." else "Tap Import plugin and choose a JSON manifest or a ZIP archive containing one JSON manifest.")
             Text(if(ru)"Из GitHub: нажми GitHub и вставь HTTPS-ссылку на JSON-файл пакета." else "GitHub: tap GitHub and paste an HTTPS link to a plugin JSON package.")
             Text(if(ru)"Из Telegram: загляни в канал MPlayer Catalog — каталог дополнений MPlayer с описаниями плагинов, новыми версиями, обновлениями и инструкциями. Скачай ZIP-пакет из публикации и добавь его через «Импорт ZIP»." else "Telegram: visit MPlayer Catalog — a hub for MPlayer add-ons with plugin descriptions, new releases, updates and installation guides. Download a ZIP package from a post and add it with Import ZIP.")
