@@ -477,6 +477,15 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
                                 onBack = { isNowPlaying = false },
                                 onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                                onPreviousTrack = {
+                                    val index = deviceTracks.indexOfFirst { it.uri == selectedUri }
+                                    if (index > 0) playDeviceTrack(deviceTracks[index - 1])
+                                    else if (index == 0 && position > 3_000L) player.seekTo(0L)
+                                },
+                                onNextTrack = {
+                                    val index = deviceTracks.indexOfFirst { it.uri == selectedUri }
+                                    if (index >= 0 && index < deviceTracks.lastIndex) playDeviceTrack(deviceTracks[index + 1])
+                                },
                                 onSeek = { player.seekTo(it) },
                                 onRename = { name ->
                                     selectedSong = name
@@ -883,6 +892,7 @@ private fun NowPlaying(
     levels: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
     isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
+    onPreviousTrack: () -> Unit, onNextTrack: () -> Unit,
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
 ) {
     var showRename by remember { mutableStateOf(false) }
@@ -943,14 +953,22 @@ private fun NowPlaying(
             Text(timeLabel(duration), color = Muted, fontSize = 11.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onSeek((position - 10_000L).coerceAtLeast(0L)) }) { Icon(Icons.Filled.Replay10, null, tint = MainText, modifier = Modifier.size(30.dp)) }
-            Spacer(Modifier.width(24.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onSeek((position - 10_000L).coerceAtLeast(0L)) }) {
+                Icon(Icons.Filled.Replay10, if (language == "ru") "Назад на 10 секунд" else "Back 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
+            }
+            IconButton(onClick = onPreviousTrack) {
+                Icon(Icons.Filled.SkipPrevious, if (language == "ru") "Предыдущий трек" else "Previous track", tint = MainText, modifier = Modifier.size(30.dp))
+            }
             FilledIconButton(onClick = onToggle, modifier = Modifier.size(66.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent, contentColor = Color.White)) {
                 Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, modifier = Modifier.size(36.dp))
             }
-            Spacer(Modifier.width(24.dp))
-            IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) { Icon(Icons.Filled.Forward10, null, tint = MainText, modifier = Modifier.size(30.dp)) }
+            IconButton(onClick = onNextTrack) {
+                Icon(Icons.Filled.SkipNext, if (language == "ru") "Следующий трек" else "Next track", tint = MainText, modifier = Modifier.size(30.dp))
+            }
+            IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) {
+                Icon(Icons.Filled.Forward10, if (language == "ru") "Вперёд на 10 секунд" else "Forward 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
+            }
         }
         Spacer(Modifier.height(12.dp))
         Spacer(Modifier.weight(1f, fill = true))
