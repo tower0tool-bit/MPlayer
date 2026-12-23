@@ -194,6 +194,7 @@ fun MPlayerApp(player: ExoPlayer) {
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(prefs.getString("language", "ru") ?: "ru") }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showFirstLaunchWelcome by remember { mutableStateOf(!prefs.getBoolean("welcome_shown", false)) }
     var selectedUri by remember { mutableStateOf<String?>(null) }
     var selectedSong by remember { mutableStateOf(tr(language, "noTrack")) }
     var artist by remember { mutableStateOf("") }
@@ -225,7 +226,7 @@ fun MPlayerApp(player: ExoPlayer) {
         val old = updated.firstOrNull { it.substringBeforeLast("|") == title }
         val count = old?.substringAfterLast("|")?.toIntOrNull() ?: 0
         if (old != null) updated.remove(old)
-        updated.add("$"+"{title}|$"+"{count + 1}")
+        updated.add("$title|${count + 1}")
         statsTracks = updated
         prefs.edit().putStringSet("stats_tracks", updated).apply()
     }
@@ -514,7 +515,7 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onLanguage = { language = it; prefs.edit().putString("language", it).apply() },
                                 totalListenMs = totalListenMs, statsPlays = statsPlays, statsTracks = statsTracks,
                                 eqBands = eqBands,
-                                onEqBandChange = { index, value -> eqBands[index] = value; prefs.edit().putFloat("eq_band_$"+"{index}", value).apply() },
+                                onEqBandChange = { index, value -> eqBands[index] = value; prefs.edit().putFloat("eq_band_${index}", value).apply() },
                                 bassStrength = bassStrength,
                                 onBassChange = { bassStrength = it; prefs.edit().putFloat("eq_bass", it).apply() },
                                 stereoStrength = stereoStrength,
@@ -524,6 +525,13 @@ fun MPlayerApp(player: ExoPlayer) {
                     }
                 }
             }
+        }
+        if (showFirstLaunchWelcome) {
+            AlertDialog(onDismissRequest = { showFirstLaunchWelcome = false; prefs.edit().putBoolean("welcome_shown", true).apply() },
+                title = { Text(if (language == "ru") "Добро пожаловать в MPlayer" else "Welcome to MPlayer") },
+                text = { Text(if (language == "ru") "Твой локальный музыкальный плеер. Добавляй музыку с устройства, создавай избранное и настраивай звучание. Файлы остаются на твоём устройстве." else "Your local music player. Add music from your device, build your favorites and tune the sound. Your files stay on your device.") },
+                confirmButton = { TextButton(onClick = { showFirstLaunchWelcome = false; prefs.edit().putBoolean("welcome_shown", true).apply() }) { Text(if (language == "ru") "Начать" else "Get started") } },
+                containerColor = Panel, titleContentColor = MainText, textContentColor = Muted)
         }
     }
 }
@@ -1073,20 +1081,13 @@ private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: 
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(14.dp))
                         }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Accent.copy(alpha = .075f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCFADFF).copy(alpha = .24f))
-                        ) {
-                            Text(
-                                lyrics.lines[index].text,
-                                Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                color = Color.White, fontSize = 19.sp, lineHeight = 26.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                        }
+                        Text(
+                            lyrics.lines[index].text,
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            color = Color.White, fontSize = 19.sp, lineHeight = 26.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                         lyrics.lines.getOrNull(index + 1)?.let {
                             Spacer(Modifier.height(14.dp))
                             Text(it.text, color = MainText.copy(alpha = .42f), fontSize = 14.sp,
@@ -1129,19 +1130,21 @@ private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playi
     Canvas(modifier) {
         val count = animated.size
         if (count == 0) return@Canvas
-        val gap = 4.dp.toPx()
+        val gap = 3.dp.toPx()
         val width = (size.width - gap * (count - 1)) / count
+        val baseline = size.height * .79f
         animated.forEachIndexed { index, value ->
-            val edgeFade = ((minOf(index, count - 1 - index) + 1) / 6f).coerceIn(.04f, 1f)
-            val h = (size.height * .24f * value.coerceIn(.025f, 1f)).coerceAtLeast(3.dp.toPx())
+            val edgeFade = ((minOf(index, count - 1 - index) + 1) / 5f).coerceIn(.18f, 1f)
+            val normalized = value.coerceIn(.025f, 1f)
+            val h = (size.height * (.12f + .34f * normalized)).coerceAtLeast(4.dp.toPx())
             val x = index * (width + gap)
             drawRoundRect(
                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(Accent.copy(alpha = .015f), Accent.copy(alpha = .25f * edgeFade), Accent.copy(alpha = .025f)),
-                    startY = size.height * .38f,
-                    endY = size.height * .94f
+                    colors = listOf(Accent.copy(alpha = .62f * edgeFade), Accent.copy(alpha = .38f * edgeFade), Accent.copy(alpha = .10f * edgeFade)),
+                    startY = baseline - h,
+                    endY = baseline
                 ),
-                topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
+                topLeft = androidx.compose.ui.geometry.Offset(x, baseline - h),
                 size = androidx.compose.ui.geometry.Size(width, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2, width / 2)
             )
