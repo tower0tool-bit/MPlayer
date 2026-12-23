@@ -885,42 +885,6 @@ private fun SearchScreen(
             ) { Icon(Icons.Filled.ArrowForward, if (lang == "ru") "Искать" else "Search") }
         }
         Spacer(Modifier.height(14.dp))
-        Text(if (lang == "ru") "Загрузка по ссылке" else "Download from link", color = MainText, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(7.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = linkInput,
-                onValueChange = { linkInput = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text(if (lang == "ru") "Вставь ссылку на трек или аудио" else "Paste a track or audio link") },
-                leadingIcon = { Icon(Icons.Filled.Link, null, tint = Accent) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Accent, unfocusedBorderColor = Panel2,
-                    focusedTextColor = MainText, unfocusedTextColor = MainText,
-                    focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted
-                )
-            )
-            FilledIconButton(
-                onClick = {
-                    val link = linkInput.trim()
-                    if (link.startsWith("https://") || link.startsWith("http://")) scope.launch {
-                        loading = true
-                        searched = true
-                        error = false
-                        val found = runCatching { OnlineMusicRepository.resolveLink(link) }
-                        results = found.getOrDefault(emptyList())
-                        error = found.isFailure
-                        loading = false
-                    } else {
-                        error = true
-                        searched = true
-                    }
-                },
-                enabled = linkInput.trim().length > 8 && !loading,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
-            ) { Icon(Icons.Filled.Download, if (lang == "ru") "Найти трек по ссылке" else "Resolve link") }
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             FilledTonalButton(
                 onClick = { webSource = "hitmo"; showSourceWarning = true },
@@ -1084,7 +1048,7 @@ private fun WebDownloaderScreen(lang: String, source: String, onBack: () -> Unit
                             return true
                         }
                     }
-                    if (source == "jamendo") setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                    if (source == "hitmo" || source == "jamendo") setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                         runCatching {
                             val request = DownloadManager.Request(Uri.parse(url))
                             val cookies = CookieManager.getInstance().getCookie(url)
@@ -1093,11 +1057,11 @@ private fun WebDownloaderScreen(lang: String, source: String, onBack: () -> Unit
                             request.setMimeType(mimeType)
                             val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
                             request.setTitle(filename)
-                            request.setDescription(if (lang == "ru") "Загрузка через MPlayer" else "Downloading with MPlayer")
+                            request.setDescription(if (lang == "ru") "Загрузка через MPlayer • проверь права на файл" else "Downloading with MPlayer")
                             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                             request.setAllowedOverMetered(true)
                             request.setAllowedOverRoaming(false)
-                            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "MPlayer/$filename")
                             val manager = ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
                             manager.enqueue(request)
                             android.widget.Toast.makeText(ctx, if (lang == "ru") "Загрузка добавлена" else "Download started", android.widget.Toast.LENGTH_SHORT).show()
