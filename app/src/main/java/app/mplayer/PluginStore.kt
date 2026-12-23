@@ -43,7 +43,8 @@ private val SUPPORTED_FEATURES = mapOf(
     "bass_booster" to "bass_boost",
     "stereo_enhancer" to "stereo_width",
     "tag_editor" to "tag_editor",
-    "lyrics" to "lyrics"
+    "lyrics" to "lyrics",
+    "cover_art" to "cover_art"
 )
 private val SUPPORTED_CAPABILITIES = setOf(
     "audio.equalizer",
@@ -52,7 +53,8 @@ private val SUPPORTED_CAPABILITIES = setOf(
     "audio.bass_boost",
     "audio.virtualizer",
     "library.title_override",
-    "lyrics.lookup"
+    "lyrics.lookup",
+    "cover_art.lookup"
 )
 
 private fun isWifiConnected(context: Context): Boolean {
