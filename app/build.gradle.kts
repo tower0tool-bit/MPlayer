@@ -22,7 +22,7 @@ android {
         minSdk = 26
         targetSdk = 36
         val buildNumber = (System.getenv("MPLAYER_BUILD_NUMBER")?.toIntOrNull() ?: 92)
-        val releaseNumber = (buildNumber - 92).coerceAtLeast(1)
+        val releaseNumber = (buildNumber - 93).coerceAtLeast(1)
         versionCode = 10 + releaseNumber
         versionName = "${1 + releaseNumber / 10}.${releaseNumber % 10}"
     }
