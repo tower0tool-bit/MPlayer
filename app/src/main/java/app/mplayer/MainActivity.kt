@@ -484,7 +484,6 @@ fun MPlayerApp(player: ExoPlayer) {
                                     selected = selectedTab == index,
                                     onClick = { selectedTab = index },
                                     icon = { Icon(icon, contentDescription = tr(language, key)) },
-                                    label = { Text(tr(language, key), maxLines = 1) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = Accent,
                                         selectedTextColor = Accent,
