@@ -1160,7 +1160,6 @@ private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playi
                 ),
                 topLeft = androidx.compose.ui.geometry.Offset(x, baseline),
                 size = androidx.compose.ui.geometry.Size(width, lowerHeight),
-                cornerRadius = androidx.compose.ui.graphics.CornerRadius(width / 2, width / 2)
             )
         }
     }
