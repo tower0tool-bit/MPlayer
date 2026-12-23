@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "text_motion",
+  "name": "Text Motion",
+  "version": "1.0.0",
+  "feature": "text_animations",
+  "description": "Choose how prominent MPlayer text appears: fade, slide, scale, typewriter or no animation.",
+  "capabilities": [
+    "ui.text_animation"
+  ],
+  "settings": {
+    "entry": "gear",
+    "options": [
+      "fade",
+      "slide",
+      "scale",
+      "typewriter",
+      "none"
+    ],
+    "default": "fade"
+  }
+}
