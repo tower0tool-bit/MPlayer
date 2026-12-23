@@ -37,7 +37,23 @@ import java.util.zip.ZipInputStream
 private data class StorePlugin(val id:String,val name:String,val description:String,val version:String,val category:String,val manifest:String,val feature:String)
 private const val PLUGIN_CATALOG_URL = "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/catalog.json"
 private const val PLUGIN_BASE_URL = "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/"
-private val SUPPORTED_FEATURES = setOf("equalizer","visualizer_modes","bass_boost","stereo_width","tag_editor","lyrics")
+private val SUPPORTED_FEATURES = mapOf(
+    "equalizer_pro" to "equalizer",
+    "spectrum_visualizer" to "visualizer_modes",
+    "bass_booster" to "bass_boost",
+    "stereo_enhancer" to "stereo_width",
+    "tag_editor" to "tag_editor",
+    "lyrics" to "lyrics"
+)
+private val SUPPORTED_CAPABILITIES = setOf(
+    "audio.equalizer",
+    "visualizer.fft",
+    "visualizer.edge_fade",
+    "audio.bass_boost",
+    "audio.virtualizer",
+    "library.title_override",
+    "lyrics.lookup"
+)
 
 private fun isWifiConnected(context: Context): Boolean {
     val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -107,26 +123,35 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
             val j=JSONObject(readLimited(PLUGIN_CATALOG_URL)); require(j.optInt("schemaVersion")==2)
             val a=j.getJSONArray("plugins")
             (0 until a.length()).map { i -> val x=a.getJSONObject(i); val id=x.getString("id"); val feature=x.getString("feature"); val manifest=x.getString("manifest")
-                require(id.matches(Regex("[a-z0-9_]{2,40}")) && manifest=="$id.json" && feature in SUPPORTED_FEATURES)
+                require(id.matches(Regex("[a-z0-9_]{2,40}")) && manifest=="$id.json" && SUPPORTED_FEATURES[id]==feature)
                 StorePlugin(id,x.getString("name"),x.getString("description"),x.getString("version"),x.optString("category","Tools"),manifest,feature)
             }
         } } catch(e:Exception){ error=if(ru)"Не удалось загрузить каталог. Проверь Wi‑Fi." else "Could not load catalog. Check Wi-Fi." }
         finally { loading=false }
     }
-    val zipPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val packagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) scope.launch {
             busyId="import"
             try {
                 val body=withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri).use { stream ->
-                        requireNotNull(stream); val zip=ZipInputStream(stream); var found:String?=null; var entries=0
-                        while(true){ val entry=zip.nextEntry ?: break; if(!entry.isDirectory && entry.name.endsWith(".json",true)) {
-                            entries++; require(entries==1){"Archive must contain one manifest"}
-                            val out=ByteArrayOutputStream(); val buf=ByteArray(2048); var total=0
-                            while(true){ val n=zip.read(buf); if(n<0) break; total+=n; require(total<=64*1024){"Manifest too large"}; out.write(buf,0,n) }
-                            found=out.toString(Charsets.UTF_8.name())
-                        }; zip.closeEntry() }
-                        requireNotNull(found){"No JSON manifest in ZIP"}; found
+                        requireNotNull(stream)
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        val name = uri.lastPathSegment.orEmpty().lowercase()
+                        if (mime.contains("zip") || name.endsWith(".zip")) {
+                            val zip=ZipInputStream(stream); var found:String?=null; var entries=0
+                            while(true){ val entry=zip.nextEntry ?: break; if(!entry.isDirectory && entry.name.endsWith(".json",true)) {
+                                entries++; require(entries==1){"Archive must contain one manifest"}
+                                val out=ByteArrayOutputStream(); val buf=ByteArray(4096); var total=0
+                                while(true){ val n=zip.read(buf); if(n<0) break; total+=n; require(total<=64*1024){"Manifest too large"}; out.write(buf,0,n) }
+                                found=out.toString(Charsets.UTF_8.name())
+                            }; zip.closeEntry() }
+                            requireNotNull(found){"No JSON manifest in ZIP"}
+                        } else {
+                            val out=ByteArrayOutputStream(); val buf=ByteArray(4096); var total=0
+                            while(true){ val n=stream.read(buf); if(n<0) break; total+=n; require(total<=64*1024){"Manifest too large"}; out.write(buf,0,n) }
+                            out.toString(Charsets.UTF_8.name())
+                        }
                     }
                 }
                 withContext(Dispatchers.IO){ validatePlugin(body) }
@@ -150,8 +175,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={zipPicker.launch(arrayOf("application/zip","application/x-zip-compressed"))},modifier=Modifier.weight(1f),enabled=busyId==null) {
-                Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(6.dp)); Text(if(ru)"Импорт ZIP" else "Import ZIP")
+            OutlinedButton(onClick={packagePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/json","text/plain"))},modifier=Modifier.weight(1f),enabled=busyId==null) {
+                Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(6.dp)); Text(if(ru)"Импортировать плагин" else "Import plugin")
             }
             OutlinedButton(onClick={showGithubImport=true},modifier=Modifier.weight(1f),enabled=busyId==null) {
                 Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text("GitHub")
@@ -233,7 +258,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     if(showHelp) AlertDialog(onDismissRequest={showHelp=false},title={Text(if(ru)"Как устанавливать плагины?" else "How to install plugins?")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(if(ru)"Из каталога: выбери категорию и нажми «Установить». Для каталога требуется Wi‑Fi." else "Catalog: choose a category and tap Install. Wi-Fi is required.")
-            Text(if(ru)"Из ZIP: нажми «Импорт ZIP» и выбери архив с одним JSON-манифестом плагина." else "ZIP: tap Import ZIP and choose an archive containing one plugin JSON manifest.")
+            Text(if(ru)"Нажми «Импортировать плагин» и выбери JSON-манифест или ZIP-архив с одним JSON-манифестом." else "Tap Import plugin and choose a JSON manifest or a ZIP archive containing one JSON manifest.")
             Text(if(ru)"Из GitHub: нажми GitHub и вставь HTTPS-ссылку на JSON-файл пакета." else "GitHub: tap GitHub and paste an HTTPS link to a plugin JSON package.")
             Text(if(ru)"Из Telegram: загляни в канал MPlayer Catalog — каталог дополнений MPlayer с описаниями плагинов, новыми версиями, обновлениями и инструкциями. Скачай ZIP-пакет из публикации и добавь его через «Импорт ZIP»." else "Telegram: visit MPlayer Catalog — a hub for MPlayer add-ons with plugin descriptions, new releases, updates and installation guides. Download a ZIP package from a post and add it with Import ZIP.")
             Text(if(ru)"MPlayer проверяет формат, версию среды, идентификатор и разрешённые возможности. Пакеты не запускают произвольный код." else "MPlayer validates the format, runtime, ID and allowed capabilities. Packages cannot execute arbitrary code.")
