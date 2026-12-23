@@ -160,7 +160,7 @@ private fun tr(lang: String, key: String): String {
 
 private data class AudioTrack(val uri: String, val title: String, val artist: String)
 
-private data class TrackCandidate(val track: AudioTrack, val size: Long)
+private data class TrackCandidate(val track: AudioTrack, val size: Long, val duration: Long)
 
 private fun audioContentHash(context: android.content.Context, uri: String): String? = runCatching {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -181,16 +181,17 @@ private fun readDeviceTracks(context: android.content.Context): List<AudioTrack>
     val hidden = context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE)
         .getStringSet("hidden_track_uris", emptySet()).orEmpty()
     val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.IS_MUSIC,
-        MediaStore.Audio.Media.DISPLAY_NAME,
-        MediaStore.Audio.Media.RELATIVE_PATH,
-        MediaStore.Audio.Media.MIME_TYPE,
-        MediaStore.Audio.Media.SIZE
-    )
+    val projection = buildList {
+        add(MediaStore.Audio.Media._ID)
+        add(MediaStore.Audio.Media.TITLE)
+        add(MediaStore.Audio.Media.ARTIST)
+        add(MediaStore.Audio.Media.IS_MUSIC)
+        add(MediaStore.Audio.Media.DISPLAY_NAME)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(MediaStore.Audio.Media.RELATIVE_PATH)
+        add(MediaStore.Audio.Media.MIME_TYPE)
+        add(MediaStore.Audio.Media.SIZE)
+        add(MediaStore.Audio.Media.DURATION)
+    }.toTypedArray()
     context.contentResolver.query(
         collection,
         projection,
@@ -202,8 +203,9 @@ private fun readDeviceTracks(context: android.content.Context): List<AudioTrack>
         val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
         val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-        val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+        val pathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
         val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+        val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         val excludedFolders = listOf(
             "recordings/", "recording/", "voice recorder", "voice_record",
             "callrecord", "call_record", "sound_recorder", "диктофон",
@@ -212,7 +214,7 @@ private fun readDeviceTracks(context: android.content.Context): List<AudioTrack>
         val voiceName = Regex("^(ptt|aud|rec|voice)[-_ .]", RegexOption.IGNORE_CASE)
         while (cursor.moveToNext()) {
             val name = cursor.getString(nameCol).orEmpty()
-            val path = cursor.getString(pathCol).orEmpty()
+            val path = if (pathCol >= 0) cursor.getString(pathCol).orEmpty() else ""
             val searchable = "${path.lowercase()}/${name.lowercase()}"
             if (excludedFolders.any { searchable.contains(it) } ||
                 voiceName.containsMatchIn(name) ||
@@ -225,18 +227,21 @@ private fun readDeviceTracks(context: android.content.Context): List<AudioTrack>
             val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Unknown track"
             val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
             val size = cursor.getLong(sizeCol)
-            candidates.add(TrackCandidate(AudioTrack(uri, title, artist), size))
+            val duration = cursor.getLong(durationCol)
+            candidates.add(TrackCandidate(AudioTrack(uri, title, artist), size, duration))
         }
     }
 
     // Hash only files with matching sizes: identical audio content is removed from
     // the visible library while the original files remain untouched on the device.
-    return candidates.groupBy { it.size }.values.flatMap { sameSize ->
-        if (sameSize.size < 2 || sameSize.first().size <= 0L) {
-            sameSize.map { it.track }
+    return candidates.groupBy {
+        "${it.size}|${it.duration}|${it.track.title.trim().lowercase()}|${it.track.artist.trim().lowercase()}"
+    }.values.flatMap { matchingMetadata ->
+        if (matchingMetadata.size < 2 || matchingMetadata.first().size <= 0L) {
+            matchingMetadata.map { it.track }
         } else {
             val seenHashes = mutableSetOf<String>()
-            sameSize.filter { candidate ->
+            matchingMetadata.filter { candidate ->
                 val hash = audioContentHash(context, candidate.track.uri)
                 hash == null || seenHashes.add(hash)
             }.map { it.track }
