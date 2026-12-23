@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "lyrics",
+  "name": "Lyrics",
+  "version": "1.0.0",
+  "feature": "lyrics",
+  "description": "Searches LRCLIB for plain or synchronized lyrics and displays them in MPlayer.",
+  "capabilities": ["lyrics.lookup"],
+  "settings": {"fields": ["automatic_lookup", "synchronized_display"]}
+}
