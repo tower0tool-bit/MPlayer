@@ -3,16 +3,21 @@ package app.mplayer
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,260 +29,213 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
+import java.util.zip.ZipInputStream
 
-private data class StorePlugin(
-    val id: String,
-    val name: String,
-    val description: String,
-    val version: String,
-    val category: String,
-    val manifest: String,
-    val feature: String
-)
-
-private const val PLUGIN_CATALOG_URL =
-    "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/catalog.json"
-private const val PLUGIN_BASE_URL =
-    "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/"
-private val SUPPORTED_FEATURES = setOf(
-    "equalizer", "visualizer_modes", "bass_boost", "stereo_width", "tag_editor"
-)
+private data class StorePlugin(val id:String,val name:String,val description:String,val version:String,val category:String,val manifest:String,val feature:String)
+private const val PLUGIN_CATALOG_URL = "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/catalog.json"
+private const val PLUGIN_BASE_URL = "https://raw.githubusercontent.com/tower0tool-bit/MPlayer/main/plugins/"
+private val SUPPORTED_FEATURES = setOf("equalizer","visualizer_modes","bass_boost","stereo_width","tag_editor","lyrics")
 
 private fun isWifiConnected(context: Context): Boolean {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network=manager.activeNetwork ?: return false
+    val caps=manager.getNetworkCapabilities(network) ?: return false
+    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
-
-private fun readLimited(url: String): String {
-    val connection = URL(url).openConnection().apply {
-        connectTimeout = 12_000
-        readTimeout = 12_000
-        setRequestProperty("User-Agent", "MPlayer-Android")
+private fun readLimited(url:String):String {
+    val c=URL(url).openConnection().apply { connectTimeout=12000; readTimeout=12000; setRequestProperty("User-Agent","MPlayer-Android") }
+    return c.getInputStream().use { input ->
+        val out=ByteArrayOutputStream(); val buffer=ByteArray(4096); var total=0
+        while(true){ val n=input.read(buffer); if(n<0) break; total+=n; require(total<=64*1024){"Package is too large"}; out.write(buffer,0,n) }
+        out.toString(Charsets.UTF_8.name())
     }
-    return connection.getInputStream().use { input ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(4096)
-        var total = 0
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            total += count
-            require(total <= 64 * 1024) { "Plugin package is too large" }
-            output.write(buffer, 0, count)
-        }
-        output.toString(Charsets.UTF_8.name())
-    }
+}
+private fun validatePlugin(body:String):JSONObject {
+    val j=JSONObject(body)
+    require(j.optInt("schemaVersion")==2 && j.optString("runtime")=="mplayer-native-v1")
+    require(j.optString("id").matches(Regex("[a-z0-9_]{2,40}")))
+    require(j.optString("version").matches(Regex("[0-9A-Za-z.+_-]{1,32}")))
+    require(j.optString("feature") in SUPPORTED_FEATURES)
+    val caps=j.optJSONArray("capabilities") ?: org.json.JSONArray()
+    val allowed=setOf("audio.equalizer","audio.visualizer","audio.bass_boost","audio.stereo_width","library.title_override","lyrics.lookup")
+    for(i in 0 until caps.length()) require(caps.optString(i) in allowed) { "Unsupported capability" }
+    return j
+}
+private fun normalizeGithubUrl(raw:String):String {
+    val uri=java.net.URI(raw.trim())
+    require(uri.scheme=="https" && uri.host in setOf("github.com","raw.githubusercontent.com"))
+    if(uri.host=="raw.githubusercontent.com") return uri.toString()
+    val parts=uri.path.trim('/').split("/")
+    require(parts.size>=5 && parts[2]=="blob")
+    return "https://raw.githubusercontent.com/${parts[0]}/${parts[1]}/${parts[3]}/${parts.drop(4).joinToString("/")}"
 }
 
 @Composable
-fun PluginStoreScreen(language: String, context: Context, onActivePluginsChanged: (Set<String>) -> Unit) {
-    val prefs = remember { context.getSharedPreferences("mplayer_plugins", Context.MODE_PRIVATE) }
-    val installed = remember {
-        mutableStateListOf<String>().apply { addAll(prefs.getStringSet("installed", emptySet()).orEmpty()) }
-    }
-    val active = remember {
-        mutableStateListOf<String>().apply { addAll(prefs.getStringSet("active", emptySet()).orEmpty()) }
-    }
+fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Set<String>)->Unit) {
+    val prefs=remember { context.getSharedPreferences("mplayer_plugins",Context.MODE_PRIVATE) }
+    val installed=remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("installed",emptySet()).orEmpty()) } }
+    val active=remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("active",emptySet()).orEmpty()) } }
     var catalog by remember { mutableStateOf<List<StorePlugin>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var wifiAvailable by remember { mutableStateOf(isWifiConnected(context)) }
     var selectedCategory by remember { mutableStateOf("visual") }
-    val scope = rememberCoroutineScope()
-    val ru = language == "ru"
-    val pluginDir = remember { File(context.filesDir, "plugins").apply { mkdirs() } }
+    var showHelp by remember { mutableStateOf(false) }
+    var showGithubImport by remember { mutableStateOf(false) }
+    var githubUrl by remember { mutableStateOf("") }
+    val scope=rememberCoroutineScope()
+    val ru=language=="ru"
+    val pluginDir=remember { File(context.filesDir,"plugins").apply { mkdirs() } }
 
-    fun installedVersion(id: String): String? = runCatching {
-        val file = File(pluginDir, "$id.json")
-        if (!file.isFile) null else JSONObject(file.readText()).optString("version").takeIf { it.isNotBlank() }
-    }.getOrNull()
-
+    fun installedVersion(id:String):String?=runCatching { JSONObject(File(pluginDir,"$id.json").readText()).optString("version").takeIf{it.isNotBlank()} }.getOrNull()
+    fun savePlugin(body:String) {
+        val manifest=validatePlugin(body); val id=manifest.getString("id")
+        val file=File(pluginDir,"$id.json"); val temp=File(pluginDir,"$id.json.tmp")
+        temp.writeText(body); check(temp.renameTo(file) || (file.delete() && temp.renameTo(file)))
+        if(id !in installed) installed.add(id)
+        prefs.edit().putStringSet("installed",installed.toSet()).apply()
+    }
     suspend fun loadCatalog() {
-        wifiAvailable = isWifiConnected(context)
-        if (!wifiAvailable) {
-            loading = false
-            error = if (ru) "Магазин работает только через Wi‑Fi. Подключись к Wi‑Fi и повтори." else "The store uses Wi-Fi only. Connect to Wi-Fi and try again."
-            return
-        }
-        loading = true
-        error = null
-        try {
-            catalog = withContext(Dispatchers.IO) {
-                val json = JSONObject(readLimited(PLUGIN_CATALOG_URL))
-                require(json.optInt("schemaVersion") == 2) { "Unsupported catalog schema" }
-                val array = json.getJSONArray("plugins")
-                (0 until array.length()).map { i ->
-                    val item = array.getJSONObject(i)
-                    val id = item.getString("id")
-                    val feature = item.getString("feature")
-                    val manifest = item.getString("manifest")
-                    require(id.matches(Regex("[a-z0-9_]{2,40}")))
-                    require(manifest == "$id.json")
-                    require(feature in SUPPORTED_FEATURES)
-                    StorePlugin(id, item.getString("name"), item.getString("description"),
-                        item.getString("version"), item.getString("category"), manifest, feature)
-                }
+        wifiAvailable=isWifiConnected(context)
+        if(!wifiAvailable){ loading=false; error=if(ru)"Магазин работает только через Wi‑Fi." else "The store uses Wi-Fi only."; return }
+        loading=true; error=null
+        try { catalog=withContext(Dispatchers.IO) {
+            val j=JSONObject(readLimited(PLUGIN_CATALOG_URL)); require(j.optInt("schemaVersion")==2)
+            val a=j.getJSONArray("plugins")
+            (0 until a.length()).map { i -> val x=a.getJSONObject(i); val id=x.getString("id"); val feature=x.getString("feature"); val manifest=x.getString("manifest")
+                require(id.matches(Regex("[a-z0-9_]{2,40}")) && manifest=="$id.json" && feature in SUPPORTED_FEATURES)
+                StorePlugin(id,x.getString("name"),x.getString("description"),x.getString("version"),x.optString("category","Tools"),manifest,feature)
             }
-        } catch (e: Exception) {
-            error = if (ru) "Не удалось загрузить каталог: проверь Wi‑Fi и попробуй ещё раз." else "Couldn't load the catalog. Check Wi-Fi and retry."
-        } finally {
-            loading = false
+        } } catch(e:Exception){ error=if(ru)"Не удалось загрузить каталог. Проверь Wi‑Fi." else "Could not load catalog. Check Wi-Fi." }
+        finally { loading=false }
+    }
+    val zipPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) scope.launch {
+            busyId="import"
+            try {
+                val body=withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri).use { stream ->
+                        requireNotNull(stream); val zip=ZipInputStream(stream); var found:String?=null; var entries=0
+                        while(true){ val entry=zip.nextEntry ?: break; if(!entry.isDirectory && entry.name.endsWith(".json",true)) {
+                            entries++; require(entries==1){"Archive must contain one manifest"}
+                            val out=ByteArrayOutputStream(); val buf=ByteArray(2048); var total=0
+                            while(true){ val n=zip.read(buf); if(n<0) break; total+=n; require(total<=64*1024){"Manifest too large"}; out.write(buf,0,n) }
+                            found=out.toString(Charsets.UTF_8.name())
+                        }; zip.closeEntry() }
+                        requireNotNull(found){"No JSON manifest in ZIP"}; found
+                    }
+                }
+                withContext(Dispatchers.IO){ validatePlugin(body) }
+                savePlugin(body); error=if(ru)"Плагин импортирован." else "Plugin imported."
+            } catch(e:Exception){ error=if(ru)"Импорт не выполнен: архив или манифест некорректен." else "Import failed: invalid archive or manifest." }
+            finally { busyId=null }
         }
     }
+    LaunchedEffect(Unit){ loadCatalog() }
 
-    LaunchedEffect(Unit) { loadCatalog() }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 22.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(horizontal=18.dp).padding(top=22.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (ru) "Магазин плагинов" else "Plugin store",
-                    color = Color(0xFFF5F5F5), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall)
-                Text(if (ru) "Загрузка и обновления только по Wi‑Fi" else "Downloads and updates over Wi-Fi only",
-                    color = Color(0xFFB9AEC9), style = MaterialTheme.typography.bodySmall)
+                Text(if(ru)"Плагины" else "Plugins",color=Color(0xFFF5F5F5),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
+                Text(if(ru)"Расширения MPlayer" else "MPlayer extensions",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
             }
-            IconButton(onClick = { scope.launch { loadCatalog() } }, enabled = !loading) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFFB36BFF))
+            IconButton(onClick={showHelp=true},modifier=Modifier.size(42.dp).background(Color(0xFFB36BFF),CircleShape)) {
+                Icon(Icons.Default.Help,contentDescription=if(ru)"Как установить плагины" else "Plugin installation help",tint=Color.White)
             }
+            IconButton(onClick={scope.launch { loadCatalog() }},enabled=!loading){ Icon(Icons.Default.Refresh,null,tint=Color(0xFFB36BFF)) }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth().background(Color(0xFF1A1524), RoundedCornerShape(14.dp)).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("visual" to (if (ru) "Визуал" else "Visual"),
-                "tools" to (if (ru) "Инструменты" else "Tools")).forEach { (key, label) ->
-                Box(Modifier.weight(1f).background(
-                    if (selectedCategory == key) Color(0xFFB36BFF).copy(alpha = .20f) else Color.Transparent,
-                    RoundedCornerShape(11.dp)
-                ).clickable { selectedCategory = key }.padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(label, color = if (selectedCategory == key) Color(0xFFB36BFF) else Color(0xFFB9AEC9),
-                        fontWeight = FontWeight.SemiBold)
-                }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={zipPicker.launch(arrayOf("application/zip","application/x-zip-compressed"))},modifier=Modifier.weight(1f),enabled=busyId==null) {
+                Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(6.dp)); Text(if(ru)"Импорт ZIP" else "Import ZIP")
+            }
+            OutlinedButton(onClick={showGithubImport=true},modifier=Modifier.weight(1f),enabled=busyId==null) {
+                Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text("GitHub")
             }
         }
         Spacer(Modifier.height(12.dp))
-        if (!wifiAvailable) {
-            Text(if (ru) "Мобильный интернет не используется. Подключись к Wi‑Fi для доступа к GitHub." else "Mobile data is never used. Connect to Wi-Fi to access GitHub.",
-                color = Color(0xFFD2A8FF), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(10.dp))
-        }
-        if (loading && catalog.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFFB36BFF))
+        Row(Modifier.fillMaxWidth().background(Color(0xFF1A1524),RoundedCornerShape(14.dp)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            listOf("visual" to (if(ru)"Визуал" else "Visual"),"tools" to (if(ru)"Инструменты" else "Tools")).forEach { (key,label) ->
+                Box(Modifier.weight(1f).background(if(selectedCategory==key) Color(0xFFB36BFF).copy(alpha=.20f) else Color.Transparent,RoundedCornerShape(11.dp)).clickable{selectedCategory=key}.padding(vertical=12.dp),contentAlignment=Alignment.Center) {
+                    Text(label,color=if(selectedCategory==key) Color(0xFFB36BFF) else Color(0xFFB9AEC9),fontWeight=FontWeight.SemiBold)
+                }
             }
-        } else if (catalog.isEmpty()) {
-            Text(error ?: if (ru) "Каталог пока недоступен." else "Catalog is unavailable.",
-                color = Color(0xFFB9AEC9))
-        } else {
-            error?.let { Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.bodySmall) }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(catalog.filter { if (selectedCategory == "visual") it.category.equals("Visual", true) else !it.category.equals("Visual", true) }, key = { it.id }) { plugin ->
-                    val isInstalled = installed.contains(plugin.id) && installedVersion(plugin.id) != null
-                    val localVersion = installedVersion(plugin.id)
-                    val updateAvailable = isInstalled && localVersion != plugin.version
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1524)),
-                        shape = RoundedCornerShape(18.dp)) {
+        }
+        Spacer(Modifier.height(10.dp))
+        if(busyId=="import") LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFB36BFF))
+        error?.let { Text(it,color=if(it.contains("не удалось")||it.contains("failed")) Color(0xFFFFB4AB) else Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall) }
+        if(loading && catalog.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=Color(0xFFB36BFF))}
+        else {
+            val visible=catalog.filter { if(selectedCategory=="visual") it.category.equals("Visual",true) else !it.category.equals("Visual",true) }
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)) {
+                items(visible,key={it.id}) { plugin ->
+                    val localVersion=installedVersion(plugin.id); val isInstalled=plugin.id in installed && localVersion!=null
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF1A1524)),shape=RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(44.dp).background(Color(0xFFB36BFF).copy(alpha = .14f),
-                                    RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Extension, null, tint = Color(0xFFB36BFF))
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Icon(Icons.Default.Extension,null,tint=Color(0xFFB36BFF),modifier=Modifier.size(38.dp))
+                                Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) {
+                                    Text(plugin.name,color=Color.White,fontWeight=FontWeight.SemiBold)
+                                    Text("${plugin.category} • v${plugin.version}",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
                                 }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(plugin.name, color = Color(0xFFF5F5F5), fontWeight = FontWeight.SemiBold)
-                                    Text("${plugin.category} • v${plugin.version}", color = Color(0xFFB9AEC9),
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
-                                if (updateAvailable) Text(if (ru) "Есть обновление" else "Update",
-                                    color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall)
-                                else if (isInstalled) Text(if (ru) "Установлен" else "Installed",
-                                    color = Color(0xFFB36BFF), style = MaterialTheme.typography.labelSmall)
+                                if(isInstalled) Text(if(ru)"Установлен" else "Installed",color=Color(0xFFB36BFF),style=MaterialTheme.typography.labelSmall)
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Text(plugin.description, color = Color(0xFFB9AEC9),
-                                style = MaterialTheme.typography.bodySmall)
-                            if (isInstalled) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(if (ru) "Локальная версия: ${localVersion ?: "—"}" else "Installed version: ${localVersion ?: "—"}",
-                                            color = Color(0xFFB9AEC9), style = MaterialTheme.typography.labelSmall)
-                                        Text(if (ru) "Функция: ${plugin.feature}" else "Feature: ${plugin.feature}",
-                                            color = Color(0xFFB9AEC9), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Switch(checked = plugin.id in active, onCheckedChange = { enabled ->
-                                        if (enabled) active.add(plugin.id) else active.remove(plugin.id)
-                                        prefs.edit().putStringSet("active", active.toSet()).apply()
-                                        onActivePluginsChanged(active.toSet())
-                                    }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White,
-                                        checkedTrackColor = Color(0xFFB36BFF)))
-                                }
+                            Spacer(Modifier.height(8.dp)); Text(plugin.description,color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
+                            if(isInstalled) Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text(if(ru)"v$localVersion" else "v$localVersion",modifier=Modifier.weight(1f),color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
+                                Switch(checked=plugin.id in active,onCheckedChange={enabled->if(enabled)active.add(plugin.id) else active.remove(plugin.id);prefs.edit().putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())})
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                if (isInstalled) {
-                                    OutlinedButton(onClick = {
-                                        installed.remove(plugin.id)
-                                        active.remove(plugin.id)
-                                        File(pluginDir, "${plugin.id}.json").delete()
-                                        prefs.edit().putStringSet("installed", installed.toSet())
-                                            .putStringSet("active", active.toSet()).apply()
-                                        onActivePluginsChanged(active.toSet())
-                                    }) { Text(if (ru) "Удалить" else "Uninstall") }
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Button(onClick = {
-                                    scope.launch {
-                                        wifiAvailable = isWifiConnected(context)
-                                        if (!wifiAvailable) {
-                                            error = if (ru) "Скачивание разрешено только по Wi‑Fi." else "Downloads are Wi-Fi only."
-                                            return@launch
-                                        }
-                                        busyId = plugin.id
-                                        error = null
-                                        try {
-                                            val body = withContext(Dispatchers.IO) { readLimited(PLUGIN_BASE_URL + plugin.manifest) }
-                                            val manifest = JSONObject(body)
-                                            require(manifest.getString("id") == plugin.id)
-                                            require(manifest.getString("version") == plugin.version)
-                                            require(manifest.getString("feature") == plugin.feature)
-                                            require(manifest.getInt("schemaVersion") == 2)
-                                            require(manifest.getString("runtime") == "mplayer-native-v1")
-                                            val temp = File(pluginDir, "${plugin.id}.json.tmp")
-                                            temp.writeText(body)
-                                            val target = File(pluginDir, "${plugin.id}.json")
-                                            if (target.exists()) target.delete()
-                                            check(temp.renameTo(target)) { "Could not save plugin package" }
-                                            if (!installed.contains(plugin.id)) installed.add(plugin.id)
-                                            prefs.edit().putStringSet("installed", installed.toSet()).apply()
-                                        } catch (e: Exception) {
-                                            error = if (ru) "Не удалось установить плагин. Проверь Wi‑Fi и пакет на GitHub." else "Installation failed. Check Wi-Fi and the GitHub package."
-                                        } finally { busyId = null }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                                if(isInstalled) TextButton(onClick={installed.remove(plugin.id);active.remove(plugin.id);File(pluginDir,"${plugin.id}.json").delete();prefs.edit().putStringSet("installed",installed.toSet()).putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())}){Text(if(ru)"Удалить" else "Remove")}
+                                Button(onClick={
+                                    scope.launch { wifiAvailable=isWifiConnected(context); if(!wifiAvailable){error=if(ru)"Загрузка из каталога доступна только по Wi‑Fi." else "Catalog downloads require Wi-Fi.";return@launch}
+                                        busyId=plugin.id; try { val body=withContext(Dispatchers.IO){readLimited(PLUGIN_BASE_URL+plugin.manifest)}; val m=validatePlugin(body); require(m.getString("id")==plugin.id && m.getString("version")==plugin.version && m.getString("feature")==plugin.feature); savePlugin(body) }
+                                        catch(e:Exception){error=if(ru)"Не удалось установить плагин." else "Plugin installation failed."} finally{busyId=null}
                                     }
-                                }, enabled = busyId == null && wifiAvailable) {
-                                    if (busyId == plugin.id) {
-                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                                        Spacer(Modifier.width(8.dp))
-                                    } else {
-                                        Icon(Icons.Default.CloudDownload, null)
-                                        Spacer(Modifier.width(6.dp))
-                                    }
-                                    Text(if (updateAvailable) { if (ru) "Обновить" else "Update" }
-                                        else if (isInstalled) { if (ru) "Переустановить" else "Reinstall" }
-                                        else { if (ru) "Скачать" else "Download" })
-                                }
+                                },enabled=busyId==null && wifiAvailable) { if(busyId==plugin.id) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp) else Icon(Icons.Default.CloudDownload,null); Spacer(Modifier.width(6.dp)); Text(if(isInstalled){if(ru)"Обновить" else "Update"}else{if(ru)"Установить" else "Install"}) }
                             }
+                        }
+                    }
+                }
+                val imported=installed.filter { id -> catalog.none{it.id==id} && installedVersion(id)!=null }
+                if(imported.isNotEmpty()) item { Text(if(ru)"Импортированные" else "Imported",color=Color.White,fontWeight=FontWeight.Bold) }
+                items(imported,key={it}) { id ->
+                    val m=runCatching{JSONObject(File(pluginDir,"$id.json").readText())}.getOrNull()
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF1A1524))) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)){Text(m?.optString("name",id)?:id,color=Color.White);Text("v${m?.optString("version","—")}",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)}
+                            Switch(checked=id in active,onCheckedChange={on->if(on)active.add(id) else active.remove(id);prefs.edit().putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())})
+                            IconButton(onClick={installed.remove(id);active.remove(id);File(pluginDir,"$id.json").delete();prefs.edit().putStringSet("installed",installed.toSet()).putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())}){Text("×",color=Color.White)}
                         }
                     }
                 }
             }
         }
     }
+    if(showGithubImport) AlertDialog(onDismissRequest={showGithubImport=false},title={Text(if(ru)"Импорт из GitHub" else "Import from GitHub")},text={
+        OutlinedTextField(value=githubUrl,onValueChange={githubUrl=it},singleLine=true,label={Text(if(ru)"Ссылка на JSON-пакет" else "JSON package URL")},placeholder={Text("https://github.com/.../blob/.../plugin.json")})
+    },confirmButton={TextButton(onClick={
+        val url=runCatching{normalizeGithubUrl(githubUrl)}.getOrNull()
+        if(url==null){error=if(ru)"Поддерживаются только HTTPS-ссылки GitHub." else "Only HTTPS GitHub links are supported."}
+        else {showGithubImport=false;scope.launch {
+            wifiAvailable=isWifiConnected(context)
+            if(!wifiAvailable){error=if(ru)"Импорт по ссылке доступен только через Wi‑Fi." else "GitHub import requires Wi-Fi.";return@launch}
+            busyId="github"
+            try{val body=withContext(Dispatchers.IO){readLimited(url)};withContext(Dispatchers.IO){validatePlugin(body)};savePlugin(body);error=if(ru)"Плагин импортирован." else "Plugin imported."}
+            catch(e:Exception){error=if(ru)"Не удалось импортировать пакет. Проверь ссылку и манифест." else "Import failed. Check the URL and manifest."}
+            finally{busyId=null}
+        }}
+    }){Text(if(ru)"Импортировать" else "Import")}},dismissButton={TextButton(onClick={showGithubImport=false}){Text(if(ru)"Отмена" else "Cancel")}},containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color.White)
+    if(showHelp) AlertDialog(onDismissRequest={showHelp=false},title={Text(if(ru)"Как устанавливать плагины?" else "How to install plugins?")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(if(ru)"Из каталога: выбери категорию и нажми «Установить». Для каталога требуется Wi‑Fi." else "Catalog: choose a category and tap Install. Wi-Fi is required.")
+            Text(if(ru)"Из ZIP: нажми «Импорт ZIP» и выбери архив с одним JSON-манифестом плагина." else "ZIP: tap Import ZIP and choose an archive containing one plugin JSON manifest.")
+            Text(if(ru)"Из GitHub: нажми GitHub и вставь HTTPS-ссылку на JSON-файл пакета." else "GitHub: tap GitHub and paste an HTTPS link to a plugin JSON package.")
+            Text(if(ru)"MPlayer проверяет формат, версию среды, идентификатор и разрешённые возможности. Пакеты не запускают произвольный код." else "MPlayer validates the format, runtime, ID and allowed capabilities. Packages cannot execute arbitrary code.")
+        }
+    },confirmButton={TextButton(onClick={showHelp=false}){Text("OK")}},containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color(0xFFB9AEC9))
 }
