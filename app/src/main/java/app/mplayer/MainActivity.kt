@@ -78,12 +78,29 @@ import kotlin.math.sqrt
 import kotlin.math.sin
 import kotlin.math.cos
 
-private val Bg = Color(0xFF0D0A14)
-private val Panel = Color(0xFF1A1524)
-private val Panel2 = Color(0xFF282035)
+private var Bg by mutableStateOf(Color(0xFF0D0A14))
+private var Panel by mutableStateOf(Color(0xFF1A1524))
+private var Panel2 by mutableStateOf(Color(0xFF282035))
 private var Accent by mutableStateOf(Color(0xFFB36BFF))
-private val MainText = Color(0xFFF5F5F5)
-private val Muted = Color(0xFFB9AEC9)
+private var MainText by mutableStateOf(Color(0xFFF5F5F5))
+private var Muted by mutableStateOf(Color(0xFFB9AEC9))
+
+private data class MPlayerPalette(val bg: Long, val panel: Long, val panel2: Long, val accent: Long, val muted: Long)
+private val MPLAYER_PALETTES = mapOf(
+    "purple" to MPlayerPalette(0xFF0D0A14,0xFF1A1524,0xFF282035,0xFFB36BFF,0xFFB9AEC9),
+    "blue" to MPlayerPalette(0xFF080E18,0xFF111F32,0xFF1B304B,0xFF5AA9FF,0xFFAFC9E8),
+    "green" to MPlayerPalette(0xFF08120E,0xFF12241B,0xFF1D3528,0xFF55D69E,0xFFB1D8C4),
+    "red" to MPlayerPalette(0xFF160A0C,0xFF291316,0xFF3A1D22,0xFFFF647C,0xFFE5B9C0),
+    "orange" to MPlayerPalette(0xFF160F08,0xFF2A1D10,0xFF3B2A17,0xFFFFA64D,0xFFE5C6A5),
+    "pink" to MPlayerPalette(0xFF160B13,0xFF291525,0xFF3B2036,0xFFFF78B7,0xFFE7BBD2),
+    "cyan" to MPlayerPalette(0xFF071315,0xFF102528,0xFF19363A,0xFF4DDCE0,0xFFB1D9DA),
+    "white" to MPlayerPalette(0xFF101114,0xFF1D1F23,0xFF2B2E34,0xFFE2E5EA,0xFFBEC3CC)
+)
+private fun applyMPlayerPalette(id: String) {
+    val p = MPLAYER_PALETTES[id] ?: MPLAYER_PALETTES.getValue("purple")
+    Bg = Color(p.bg); Panel = Color(p.panel); Panel2 = Color(p.panel2)
+    Accent = Color(p.accent); MainText = Color(0xFFF5F5F5); Muted = Color(p.muted)
+}
 
 private fun tr(lang: String, key: String): String {
     val ru = lang == "ru"
@@ -182,6 +199,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { applyMPlayerPalette(context.getSharedPreferences("mplayer_plugins", android.content.Context.MODE_PRIVATE).getString("theme_id", "purple") ?: "purple") }
     var splashVisible by remember { mutableStateOf(true) }
     var splashWordRevealed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -600,7 +618,7 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onDownload = { track -> OnlineMusicRepository.download(context, track) }
                             )
                             3 -> PopularChartScreen(language)
-                            4 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
+                            4 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it }, onThemeChanged = { applyMPlayerPalette(it) })
                             else -> SettingsScreen(
                                 language, context,
                                 sharePopularChart = sharePopularChart,
