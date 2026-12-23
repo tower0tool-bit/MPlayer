@@ -1,0 +1,45 @@
+name: Generate MPlayer Signing Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate signing password
+        shell: bash
+        env:
+          KEY_PASSWORD: ${{ secrets.MPLAYER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY_PASSWORD" ] || [ "${#KEY_PASSWORD}" -lt 16 ]; then
+            echo "::error::Create repository secret MPLAYER_KEY_PASSWORD with at least 16 characters first."
+            exit 1
+          fi
+
+      - name: Generate persistent Android keystore
+        shell: bash
+        env:
+          KEY_PASSWORD: ${{ secrets.MPLAYER_KEY_PASSWORD }}
+        run: |
+          keytool -genkeypair -v \
+            -keystore mplayer-release.jks \
+            -storetype JKS \
+            -storepass "$KEY_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias mplayer \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=MPlayer, OU=Android, O=MPlayer, L=Unknown, ST=Unknown, C=RS"
+          base64 -w 0 mplayer-release.jks > mplayer-release.base64.txt
+
+      - name: Upload keystore package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MPlayer-signing-key
+          path: |
+            mplayer-release.jks
+            mplayer-release.base64.txt
+          retention-days: 7
