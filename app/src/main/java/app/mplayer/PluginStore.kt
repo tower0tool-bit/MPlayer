@@ -170,8 +170,8 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     Column(Modifier.fillMaxSize().padding(horizontal=18.dp).padding(top=22.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if(ru)"Плагины" else "Plugins",color=Color(0xFFF5F5F5),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
-                Text(if(ru)"Расширения MPlayer" else "MPlayer extensions",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
+                Text(if(ru)"Магазин плагинов" else "Plugin store",color=Color(0xFFF5F5F5),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.headlineSmall)
+                Text(if(ru)"Расширяй возможности MPlayer" else "Extend MPlayer",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick={showHelp=true},modifier=Modifier.size(42.dp).background(Color(0xFFB36BFF),CircleShape)) {
                 Icon(Icons.Default.Help,contentDescription=if(ru)"Как установить плагины" else "Plugin installation help",tint=Color.White)
@@ -220,14 +220,14 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF1A1524)),shape=RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                Icon(Icons.Default.Extension,null,tint=Color(0xFFB36BFF),modifier=Modifier.size(38.dp))
+                                Box(Modifier.size(44.dp).background(Color(0xFFB36BFF).copy(alpha=.14f),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.Extension,null,tint=Color(0xFFB36BFF),modifier=Modifier.size(24.dp)) }
                                 Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) {
                                     Text(plugin.name,color=Color.White,fontWeight=FontWeight.SemiBold)
                                     Text("${plugin.category} • v${plugin.version}",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
                                 }
                                 if(isInstalled) Text(if(ru)"Установлен" else "Installed",color=Color(0xFFB36BFF),style=MaterialTheme.typography.labelSmall)
                             }
-                            Spacer(Modifier.height(8.dp)); Text(plugin.description,color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp)); Text(plugin.description,color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
                             if(isInstalled) Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text(if(ru)"v$localVersion" else "v$localVersion",modifier=Modifier.weight(1f),color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
                                 Switch(checked=plugin.id in active,onCheckedChange={enabled->if(enabled)active.add(plugin.id) else active.remove(plugin.id);prefs.edit().putStringSet("active",active.toSet()).apply();onActivePluginsChanged(active.toSet())})
