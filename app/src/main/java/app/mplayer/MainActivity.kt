@@ -460,7 +460,6 @@ fun MPlayerApp(player: ExoPlayer) {
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).background(Bg)) {
-                AmbientBeatBackground(levels, isPlaying)
                 AnimatedContent(
                     targetState = isNowPlaying to selectedTab,
                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
@@ -471,7 +470,7 @@ fun MPlayerApp(player: ExoPlayer) {
                             NowPlaying(
                                 title = selectedSong, artist = artist, cover = cover,
                                 playing = isPlaying, position = position, duration = duration,
-                                levels = levels, language = language,
+                                levels = levels, visualizerEnabled = "spectrum_visualizer" in activePlugins, language = language,
                                 lyrics = lyricsResult, lyricsLoading = lyricsLoading,
                                 lyricsEnabled = "lyrics" in activePlugins,
                                 isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
@@ -891,7 +890,7 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
+    levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
     isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onPreviousTrack: () -> Unit, onNextTrack: () -> Unit,
@@ -904,12 +903,14 @@ private fun NowPlaying(
     var dragging by remember { mutableStateOf(false) }
     val progress = if (duration > 0) if (dragging) seek else (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
-    Column(Modifier.fillMaxSize().pointerInput(Unit) {
-        var drag = 0f
-        detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
-            if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
-        }
-    }.padding(horizontal = 22.dp).padding(top = 6.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxSize()) {
+        if (visualizerEnabled) BackgroundSpectrumVisualizer(levels, playing, Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().pointerInput(Unit) {
+            var drag = 0f
+            detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
+                if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
+            }
+        }.padding(horizontal = 22.dp).padding(top = 22.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
             Text(tr(language, "nowPlaying"), color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -972,9 +973,6 @@ private fun NowPlaying(
                 Icon(Icons.Filled.Forward10, if (language == "ru") "Вперёд на 10 секунд" else "Forward 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.weight(1f, fill = true))
-        FrequencyVisualizer(levels, playing)
     }
 
     if (showRename) AlertDialog(
@@ -1067,25 +1065,29 @@ private fun MiniWaveform() {
 }
 
 @Composable
-private fun FrequencyVisualizer(levels: SnapshotStateList<Float>, playing: Boolean) {
+private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playing: Boolean, modifier: Modifier = Modifier) {
     val animated = levels.mapIndexed { index, level ->
         animateFloatAsState(
-            targetValue = if (playing) level else 0.025f,
-            animationSpec = tween(durationMillis = 75 + (index % 5) * 18),
-            label = "fftBar$index"
+            targetValue = if (playing) level else 0.015f,
+            animationSpec = tween(durationMillis = 110 + (index % 5) * 22),
+            label = "backgroundFft$index"
         ).value
     }
-    Canvas(Modifier.fillMaxWidth().height(94.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 10.dp)) {
+    Canvas(modifier) {
         val count = animated.size
         if (count == 0) return@Canvas
-        val gap = 3.dp.toPx()
+        val gap = 4.dp.toPx()
         val width = (size.width - gap * (count - 1)) / count
         animated.forEachIndexed { index, value ->
-            val h = (size.height * value.coerceIn(.025f, 1f)).coerceAtLeast(2.dp.toPx())
+            val edgeFade = ((minOf(index, count - 1 - index) + 1) / 6f).coerceIn(.04f, 1f)
+            val h = (size.height * .20f * value.coerceIn(.015f, 1f)).coerceAtLeast(2.dp.toPx())
             val x = index * (width + gap)
-            val edgeFade = ((minOf(index, count - 1 - index) + 1) / 5f).coerceIn(.08f, 1f)
             drawRoundRect(
-                color = Accent.copy(alpha = (.48f + value * .52f).coerceIn(.48f, 1f) * edgeFade),
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(Accent.copy(alpha = .015f), Accent.copy(alpha = .16f * edgeFade), Accent.copy(alpha = .025f)),
+                    startY = size.height * .38f,
+                    endY = size.height * .94f
+                ),
                 topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
                 size = androidx.compose.ui.geometry.Size(width, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2, width / 2)
