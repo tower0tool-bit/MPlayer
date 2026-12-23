@@ -931,23 +931,20 @@ private fun NowPlaying(
             }
         }
         Spacer(Modifier.height(38.dp))
-        AnimatedContent(
-            targetState = showLyrics,
-            transitionSpec = {
-                (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 14 }) togetherWith
-                    (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 14 })
-            },
-            label = "coverLyricsTransition",
-            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).aspectRatio(1f)
-                .clip(RoundedCornerShape(20.dp)).alpha(0.85f)
-        ) { lyricsMode ->
-            if (lyricsMode) {
-                LyricsCoverPanel(lyrics, lyricsLoading, position, language)
-            } else {
-                CoverArt(cover, Modifier.fillMaxSize(), 20.dp, large = true)
-            }
+        CoverArt(
+            cover,
+            Modifier.fillMaxWidth().heightIn(max = 280.dp).aspectRatio(1f).alpha(0.85f),
+            20.dp,
+            large = true
+        )
+        if (showLyrics && lyricsEnabled) {
+            Spacer(Modifier.height(12.dp))
+            LyricsCoverPanel(
+                lyrics, lyricsLoading, position, language,
+                modifier = Modifier.fillMaxWidth().height(112.dp)
+            )
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1001,9 +998,9 @@ private fun NowPlaying(
 }
 
 @Composable
-private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: Long, language: String) {
+private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: Long, language: String, modifier: Modifier = Modifier) {
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF241B31)).padding(horizontal = 22.dp, vertical = 18.dp),
+        modifier.fillMaxSize().background(Color(0xFF241B31)).padding(horizontal = 22.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         when {
