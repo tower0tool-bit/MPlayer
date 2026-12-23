@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "themes",
+  "name": "Themes",
+  "version": "1.0.0",
+  "feature": "color_themes",
+  "description": "Choose a color palette that changes the entire MPlayer interface.",
+  "capabilities": ["ui.theme"],
+  "settings": {
+    "entry": "gear",
+    "options": ["purple", "blue", "green", "red", "orange", "pink", "cyan", "white"],
+    "labels": {
+      "purple": "Purple",
+      "blue": "Blue",
+      "green": "Green",
+      "red": "Red",
+      "orange": "Orange",
+      "pink": "Pink",
+      "cyan": "Cyan",
+      "white": "Gray"
+    }
+  }
+}
