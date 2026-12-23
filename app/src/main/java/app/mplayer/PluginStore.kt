@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +46,8 @@ private val SUPPORTED_FEATURES = mapOf(
     "tag_editor" to "tag_editor",
     "lyrics" to "lyrics",
     "cover_art" to "cover_art",
-    "waveform" to "waveform"
+    "waveform" to "waveform",
+    "themes" to "color_themes"
 )
 private val SUPPORTED_CAPABILITIES = setOf(
     "audio.equalizer",
@@ -56,7 +58,8 @@ private val SUPPORTED_CAPABILITIES = setOf(
     "library.title_override",
     "lyrics.lookup",
     "cover_art.lookup",
-    "visualizer.waveform"
+    "visualizer.waveform",
+    "ui.theme"
 )
 
 private fun isWifiConnected(context: Context): Boolean {
@@ -95,7 +98,7 @@ private fun normalizeGithubUrl(raw:String):String {
 }
 
 @Composable
-fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Set<String>)->Unit) {
+fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Set<String>)->Unit,onThemeChanged:(String)->Unit) {
     val prefs=remember { context.getSharedPreferences("mplayer_plugins",Context.MODE_PRIVATE) }
     val installed=remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("installed",emptySet()).orEmpty()) } }
     val active=remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("active",emptySet()).orEmpty()) } }
@@ -108,6 +111,9 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
     var showHelp by remember { mutableStateOf(false) }
     var showGithubImport by remember { mutableStateOf(false) }
     var githubUrl by remember { mutableStateOf("") }
+    var showThemesDialog by remember { mutableStateOf(false) }
+    var selectedTheme by remember { mutableStateOf(prefs.getString("theme_id","purple") ?: "purple") }
+    val themeOptions = listOf("purple" to "Фиолетовая", "blue" to "Синяя", "green" to "Зелёная", "red" to "Красная", "orange" to "Оранжевая", "pink" to "Розовая", "cyan" to "Бирюзовая", "white" to "Серая")
     val scope=rememberCoroutineScope()
     val ru=language=="ru"
     val pluginDir=remember { File(context.filesDir,"plugins").apply { mkdirs() } }
@@ -225,6 +231,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
                                     Text(plugin.name,color=Color.White,fontWeight=FontWeight.SemiBold)
                                     Text("${plugin.category} • v${plugin.version}",color=Color(0xFFB9AEC9),style=MaterialTheme.typography.labelSmall)
                                 }
+                                if(isInstalled && plugin.id=="themes") IconButton(onClick={showThemesDialog=true}) { Icon(Icons.Default.Settings,contentDescription=if(ru)"Темы" else "Themes",tint=Color(0xFFB36BFF)) }
                                 if(isInstalled) Text(if(ru)"Установлен" else "Installed",color=Color(0xFFB36BFF),style=MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.height(10.dp)); Text(plugin.description,color=Color(0xFFB9AEC9),style=MaterialTheme.typography.bodySmall)
@@ -259,6 +266,32 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
             }
         }
     }
+
+    if(showThemesDialog) AlertDialog(
+        onDismissRequest={showThemesDialog=false},
+        title={Text(if(ru)"Цвет темы" else "Theme color")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                themeOptions.forEach { (id,label) ->
+                    val color = when(id) {
+                        "purple" -> Color(0xFFB36BFF); "blue" -> Color(0xFF5AA9FF)
+                        "green" -> Color(0xFF55D69E); "red" -> Color(0xFFFF647C)
+                        "orange" -> Color(0xFFFFA64D); "pink" -> Color(0xFFFF78B7)
+                        "cyan" -> Color(0xFF4DDCE0); else -> Color(0xFFE2E5EA)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { selectedTheme=id; prefs.edit().putString("theme_id",id).apply(); onThemeChanged(id); showThemesDialog=false }.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(28.dp).background(color,CircleShape))
+                        Spacer(Modifier.width(12.dp))
+                        Text(if(ru) label else when(id) { "purple"->"Purple";"blue"->"Blue";"green"->"Green";"red"->"Red";"orange"->"Orange";"pink"->"Pink";"cyan"->"Cyan";else->"Gray" },modifier=Modifier.weight(1f),color=Color.White)
+                        if(selectedTheme==id) Icon(Icons.Default.Settings,null,tint=color)
+                    }
+                }
+            }
+        },
+        confirmButton={TextButton(onClick={showThemesDialog=false}){Text("OK")}},
+        containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color(0xFFB9AEC9)
+    )
+
     if(showGithubImport) AlertDialog(onDismissRequest={showGithubImport=false},title={Text(if(ru)"Импорт из GitHub" else "Import from GitHub")},text={
         OutlinedTextField(value=githubUrl,onValueChange={githubUrl=it},singleLine=true,label={Text(if(ru)"Ссылка на JSON-пакет" else "JSON package URL")},placeholder={Text("https://github.com/.../blob/.../plugin.json")})
     },confirmButton={TextButton(onClick={
