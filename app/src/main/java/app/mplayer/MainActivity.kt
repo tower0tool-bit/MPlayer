@@ -284,6 +284,7 @@ fun MPlayerApp(player: ExoPlayer) {
             cover = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         } catch (_: Exception) { cover = null } finally { try { retriever?.release() } catch (_: Exception) {} }
         player.setMediaItem(MediaItem.fromUri(audio)); player.prepare(); player.play()
+        sessionId = player.audioSessionId
         isPlaying = true; isNowPlaying = true
         if (!permission) permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -318,6 +319,7 @@ fun MPlayerApp(player: ExoPlayer) {
             player.setMediaItem(MediaItem.fromUri(audio))
             player.prepare()
             player.play()
+            sessionId = player.audioSessionId
             isPlaying = true
             isNowPlaying = true
             if (!permission) permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
@@ -370,13 +372,13 @@ fun MPlayerApp(player: ExoPlayer) {
                                 val imag = fft[bin * 2 + 1].toInt()
                                 peak = max(peak, sqrt((real * real + imag * imag).toDouble()))
                             }
-                            output[i] = ((peak / 78.0).toFloat()).coerceIn(0.025f, 1f)
+                            output[i] = ((peak / 34.0).toFloat()).coerceIn(0.025f, 1f)
                         }
                         Handler(Looper.getMainLooper()).post {
                             output.forEachIndexed { i, value -> levels[i] = value }
                         }
                     }
-                }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                }, Visualizer.getMaxCaptureRate(), false, true)
                 effect.enabled = true
                 visualizer = effect
             } catch (_: Exception) { visualizer = null }
