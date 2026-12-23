@@ -97,6 +97,7 @@ private fun tr(lang: String, key: String): String {
         "localFile" -> if (ru) "Локальный файл" else "Local file"
         "visualizer" -> if (ru) "АУДИОВИЗУАЛИЗАТОР" else "AUDIO VISUALIZER"
         "language" -> if (ru) "Язык приложения" else "App language"
+        "popular" -> if (ru) "Популярное" else "Popular"
         "russian" -> if (ru) "Русский" else "Russian"
         "english" -> if (ru) "Английский" else "English"
         "appearance" -> if (ru) "Внешний вид" else "Appearance"
@@ -223,6 +224,10 @@ fun MPlayerApp(player: ExoPlayer) {
     var totalListenMs by remember { mutableLongStateOf(prefs.getLong("stats_total_ms", 0L)) }
     var statsPlays by remember { mutableIntStateOf(prefs.getInt("stats_plays", 0)) }
     var statsTracks by remember { mutableStateOf(prefs.getStringSet("stats_tracks", emptySet())?.toSet() ?: emptySet()) }
+    var sharePopularChart by remember { mutableStateOf(prefs.getBoolean("share_popular_chart", false)) }
+    var chartListenMs by remember { mutableLongStateOf(0L) }
+    var chartSubmittedUri by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedUri, sharePopularChart) { chartListenMs = 0L; chartSubmittedUri = null }
     val eqBands = remember { mutableStateListOf<Float>().apply { repeat(5) { add(prefs.getFloat("eq_band_$it", 0f)) } } }
     var bassStrength by remember { mutableFloatStateOf(prefs.getFloat("eq_bass", 0f)) }
     var stereoStrength by remember { mutableFloatStateOf(prefs.getFloat("eq_stereo", 0f)) }
@@ -356,6 +361,13 @@ fun MPlayerApp(player: ExoPlayer) {
                 val elapsed = (currentPosition - previousPosition).coerceAtMost(1000L)
                 totalListenMs += elapsed
                 prefs.edit().putLong("stats_total_ms", totalListenMs).apply()
+                if (sharePopularChart && selectedUri != null && chartSubmittedUri != selectedUri) {
+                    chartListenMs += elapsed
+                    if (chartListenMs >= 30_000L) {
+                        chartSubmittedUri = selectedUri
+                        PopularChartRepository.recordPlay(context, selectedSong, artist)
+                    }
+                }
             }
             previousPosition = currentPosition
             position = currentPosition
@@ -452,8 +464,9 @@ fun MPlayerApp(player: ExoPlayer) {
                             val tabs = listOf(
                                 Triple(Icons.Filled.Home, "home", 0),
                                 Triple(Icons.Filled.LibraryMusic, "library", 1),
-                                Triple(Icons.Filled.Extension, "plugins", 2),
-                                Triple(Icons.Filled.Settings, "settings", 3)
+                                Triple(Icons.Filled.TrendingUp, "popular", 2),
+                                Triple(Icons.Filled.Extension, "plugins", 3),
+                                Triple(Icons.Filled.Settings, "settings", 4)
                             )
                             tabs.forEach { (icon, key, index) ->
                                 NavigationBarItem(
@@ -526,9 +539,12 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
-                            2 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
+                            2 -> PopularChartScreen(language)
+                            3 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
                             else -> SettingsScreen(
                                 language, context,
+                                sharePopularChart = sharePopularChart,
+                                onSharePopularChart = { sharePopularChart = it; prefs.edit().putBoolean("share_popular_chart", it).apply() },
                                 onLanguage = { language = it; prefs.edit().putString("language", it).apply() },
                                 totalListenMs = totalListenMs, statsPlays = statsPlays, statsTracks = statsTracks,
                                 eqBands = eqBands,
@@ -698,6 +714,84 @@ private fun LibraryScreen(lang: String, tracks: List<AudioTrack>, currentUri: St
 }
 
 @Composable
+private fun PopularChartScreen(lang: String) {
+    var period by remember { mutableStateOf("all") }
+    var tracks by remember { mutableStateOf<List<PopularTrack>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(period, refreshKey) {
+        loading = true
+        tracks = PopularChartRepository.loadChart(period, 50)
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                ScreenHeader(if (lang == "ru") "Популярное" else "Popular",
+                    if (lang == "ru") "Общий чарт пользователей MPlayer" else "MPlayer community chart")
+            }
+            IconButton(onClick = { refreshKey++ }) {
+                Icon(Icons.Filled.Refresh, if (lang == "ru") "Обновить" else "Refresh", tint = Accent)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("all" to (if (lang == "ru") "Всё время" else "All time"),
+                "week" to (if (lang == "ru") "Неделя" else "Week"),
+                "month" to (if (lang == "ru") "Месяц" else "Month")).forEach { (value, label) ->
+                FilterChip(selected = period == value, onClick = { period = value }, label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent.copy(alpha = .22f), selectedLabelColor = Accent))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        when {
+            !PopularChartRepository.isConfigured -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.CloudOff, null, tint = Accent, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text(if (lang == "ru") "Онлайн-чарт ещё не подключён" else "Online chart is not connected yet",
+                            color = MainText, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(if (lang == "ru") "Подключим бесплатный сервер Supabase — после этого здесь появится общий рейтинг." else "Connect the free Supabase backend to show the shared ranking here.",
+                            color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Accent)
+            }
+            tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (lang == "ru") "Пока нет прослушиваний. Чарт заполнится, когда пользователи начнут делиться статистикой." else "No plays yet. The chart will fill as users opt in to share listening stats.",
+                    color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(tracks, key = { it.key }) { track ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("${tracks.indexOf(track) + 1}", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.MusicNote, null, tint = Accent)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist.ifBlank { if (lang == "ru") "Неизвестный исполнитель" else "Unknown artist" },
+                                color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(track.plays.toString(), color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PluginsScreen(lang: String) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         ScreenHeader(tr(lang, "pluginCenter"), tr(lang, "pluginDesc"))
@@ -734,7 +828,9 @@ private fun PluginInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 @Composable
 private fun SettingsScreen(
-    lang: String, context: android.content.Context, onLanguage: (String) -> Unit,
+    lang: String, context: android.content.Context,
+    sharePopularChart: Boolean, onSharePopularChart: (Boolean) -> Unit,
+    onLanguage: (String) -> Unit,
     totalListenMs: Long, statsPlays: Int, statsTracks: Set<String>,
     eqBands: List<Float>, onEqBandChange: (Int, Float) -> Unit,
     bassStrength: Float, onBassChange: (Float) -> Unit,
@@ -869,7 +965,16 @@ private fun SettingsScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (lang == "ru") "Общий чарт MPlayer" else "MPlayer shared chart", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(if (lang == "ru") "Отправлять название и исполнителя после 30 секунд прослушивания. Музыка и файлы не отправляются." else "Share track title and artist after 30 seconds of listening. Audio and files are never uploaded.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                Switch(checked = sharePopularChart, onCheckedChange = onSharePopularChart)
+            }
+            Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsActionCard(if (lang == "ru") "Статистика" else "Statistics", if (lang == "ru") "История прослушиваний" else "Listening insights", panel == "stats", Modifier.weight(1f)) { panel = "stats" }
                 SettingsActionCard(if (lang == "ru") "Эквалайзер" else "Equalizer", if (lang == "ru") "Настройка звучания" else "Sound tuning", panel == "equalizer", Modifier.weight(1f)) { panel = "equalizer" }
