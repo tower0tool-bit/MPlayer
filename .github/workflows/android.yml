@@ -1,10 +1,12 @@
-
 name: MPlayer Android Build
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -25,14 +27,31 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Build APK
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MPLAYER_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.MPLAYER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing MPLAYER_KEYSTORE_BASE64 or MPLAYER_KEY_PASSWORD repository secret."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > app/mplayer-release.jks
+          test -s app/mplayer-release.jks
+
+      - name: Build signed APK
         env:
           MPLAYER_BUILD_NUMBER: ${{ github.run_number }}
-        run: gradle assembleDebug
+          MPLAYER_KEY_PASSWORD: ${{ secrets.MPLAYER_KEY_PASSWORD }}
+        run: gradle assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MPlayer-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f app/mplayer-release.jks
