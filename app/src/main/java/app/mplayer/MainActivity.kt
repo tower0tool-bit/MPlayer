@@ -399,8 +399,11 @@ fun MPlayerApp(player: ExoPlayer) {
     }
     LaunchedEffect(audioPermissionGranted) {
         if (audioPermissionGranted) {
-            deviceTracks = runCatching { withContext(Dispatchers.IO) { readDeviceTracks(context) } }
-                .getOrDefault(emptyList())
+            deviceTracks = try {
+                withContext(Dispatchers.IO) { readDeviceTracks(context) }
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
 
@@ -669,8 +672,11 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onScan = {
                                     if (audioPermissionGranted) {
                                         libraryScanScope.launch {
-                                            deviceTracks = runCatching { withContext(Dispatchers.IO) { readDeviceTracks(context) } }
-                                                .getOrDefault(emptyList())
+                                            deviceTracks = try {
+                                                withContext(Dispatchers.IO) { readDeviceTracks(context) }
+                                            } catch (_: Exception) {
+                                                emptyList()
+                                            }
                                         }
                                     } else audioPermissionRequest.launch(audioPermission)
                                 },
