@@ -23,8 +23,7 @@ class AudioEffectsController(
     private var virtualizer: Virtualizer? = null
 
     init {
-        if (audioSessionId <= 0) return
-
+        if (audioSessionId > 0) {
         if (enableEqualizer) {
             runCatching {
                 Equalizer(0, audioSessionId).also { eq ->
@@ -73,6 +72,7 @@ class AudioEffectsController(
                     if (effect.enabled) virtualizer = effect else effect.release()
                 }
             }
+        }
         }
     }
 
