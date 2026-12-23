@@ -62,6 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -464,9 +465,10 @@ fun MPlayerApp(player: ExoPlayer) {
                             val tabs = listOf(
                                 Triple(Icons.Filled.Home, "home", 0),
                                 Triple(Icons.Filled.LibraryMusic, "library", 1),
-                                Triple(Icons.Filled.TrendingUp, "popular", 2),
-                                Triple(Icons.Filled.Extension, "plugins", 3),
-                                Triple(Icons.Filled.Settings, "settings", 4)
+                                Triple(Icons.Filled.Search, "search", 2),
+                                Triple(Icons.Filled.TrendingUp, "popular", 3),
+                                Triple(Icons.Filled.Extension, "plugins", 4),
+                                Triple(Icons.Filled.Settings, "settings", 5)
                             )
                             tabs.forEach { (icon, key, index) ->
                                 NavigationBarItem(
@@ -539,8 +541,31 @@ fun MPlayerApp(player: ExoPlayer) {
                                 onImport = { picker.launch(arrayOf("audio/*")) },
                                 onScan = { if (audioPermissionGranted) deviceTracks = runCatching { readDeviceTracks(context) }.getOrDefault(emptyList()) else audioPermissionRequest.launch(audioPermission) },
                                 onOpenTrack = { playDeviceTrack(it) })
-                            2 -> PopularChartScreen(language)
-                            3 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
+                            2 -> SearchScreen(
+                                language,
+                                onPlay = { track ->
+                                    val streamUrl = track.fullUrl ?: track.previewUrl
+                                    if (!streamUrl.isNullOrBlank()) {
+                                        selectedUri = streamUrl
+                                        selectedSong = track.title
+                                        artist = track.artist
+                                        cover = null
+                                        lastPlayedTitle = track.title
+                                        prefs.edit().putString("last_played_title", track.title).apply()
+                                        recordPlay(track.title)
+                                        player.setMediaItem(MediaItem.fromUri(streamUrl))
+                                        player.prepare()
+                                        player.play()
+                                        sessionId = player.audioSessionId
+                                        isPlaying = true
+                                        isNowPlaying = true
+                                        if (!permission) permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                onDownload = { track -> OnlineMusicRepository.download(context, track) }
+                            )
+                            3 -> PopularChartScreen(language)
+                            4 -> PluginStoreScreen(language, context, onActivePluginsChanged = { activePlugins = it })
                             else -> SettingsScreen(
                                 language, context,
                                 sharePopularChart = sharePopularChart,
@@ -791,6 +816,126 @@ private fun PopularChartScreen(lang: String) {
     }
 }
 
+
+@Composable
+private fun SearchScreen(
+    lang: String,
+    onPlay: (OnlineTrack) -> Unit,
+    onDownload: (OnlineTrack) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<OnlineTrack>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 22.dp)) {
+        ScreenHeader(if (lang == "ru") "Поиск музыки" else "Music search",
+            if (lang == "ru") "Музыка из интернет-каталогов" else "Discover music online")
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text(if (lang == "ru") "Название или исполнитель" else "Track or artist") },
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = Accent) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent, unfocusedBorderColor = Panel2,
+                    focusedTextColor = MainText, unfocusedTextColor = MainText,
+                    focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted
+                )
+            )
+            FilledIconButton(
+                onClick = {
+                    val term = query.trim()
+                    if (term.length >= 2) scope.launch {
+                        loading = true
+                        searched = true
+                        error = false
+                        val found = runCatching { OnlineMusicRepository.search(term) }
+                        results = found.getOrDefault(emptyList())
+                        error = found.isFailure
+                        loading = false
+                    }
+                },
+                enabled = query.trim().length >= 2 && !loading,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
+            ) { Icon(Icons.Filled.ArrowForward, if (lang == "ru") "Искать" else "Search") }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (lang == "ru") "Apple: короткие превью • Internet Archive: полные записи с явно указанной свободной лицензией." else "Apple: short previews • Internet Archive: full recordings with an explicitly listed open license.",
+            color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+            error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (lang == "ru") "Не удалось выполнить поиск. Проверь подключение и попробуй ещё раз." else "Search failed. Check your connection and try again.", color = Muted)
+            }
+            searched && results.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (lang == "ru") "Ничего не найдено." else "No results found.", color = Muted)
+            }
+            !searched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.TravelExplore, null, tint = Accent, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text(if (lang == "ru") "Найди музыку в интернете" else "Search for music online", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text(if (lang == "ru") "Введи название песни или исполнителя." else "Enter a song title or artist.", color = Muted, fontSize = 12.sp)
+                }
+            }
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(results, key = { it.id }) { track ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OnlineTrackArtwork(track.artworkUrl, Modifier.size(54.dp))
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist.ifBlank { track.album }, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.source, color = Accent, fontSize = 10.sp, maxLines = 1)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = { onPlay(track) }, enabled = track.previewUrl != null || track.fullUrl != null) {
+                                Icon(Icons.Filled.PlayCircle, if (lang == "ru") "Слушать" else "Play", tint = Accent, modifier = Modifier.size(29.dp))
+                            }
+                            if (track.downloadUrl != null) {
+                                IconButton(onClick = { onDownload(track) }) {
+                                    Icon(Icons.Filled.Download, if (lang == "ru") "Скачать" else "Download", tint = Muted)
+                                }
+                            } else if (track.storeUrl != null) {
+                                IconButton(onClick = {
+                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(track.storeUrl))) }
+                                }) {
+                                    Icon(Icons.Filled.OpenInNew, if (lang == "ru") "Открыть источник" else "Open source", tint = Muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineTrackArtwork(url: String?, modifier: Modifier = Modifier) {
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        bitmap = if (url.isNullOrBlank()) null else OnlineMusicRepository.loadArtwork(url)
+    }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(Icons.Filled.MusicNote, null, tint = Accent)
+    }
+}
+
 @Composable
 private fun PluginsScreen(lang: String) {
     Column(Modifier.fillMaxSize().padding(18.dp)) {
@@ -938,7 +1083,7 @@ private fun SettingsScreen(
             PermissionInfoCard(if (lang == "ru") "Воспроизведение в фоне" else "Background playback",
                 if (lang == "ru") "FOREGROUND_SERVICE и FOREGROUND_SERVICE_MEDIA_PLAYBACK нужны службе воспроизведения, чтобы музыка могла продолжать играть, когда приложение свёрнуто. Android показывает системное уведомление управления воспроизведением." else "FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK allow the playback service to keep music playing while the app is in the background. Android displays its media playback notification.")
             PermissionInfoCard(if (lang == "ru") "Интернет" else "Internet",
-                if (lang == "ru") "INTERNET нужен для каталога плагинов и, только если вы включили участие в общем чарте, для отправки названия трека и исполнителя после 30 секунд прослушивания. Аудио, обложки и файлы не отправляются." else "INTERNET is used for the plugin catalog and, only if you opt in to the shared chart, to send a track title and artist after 30 seconds of listening. Audio, covers and files are never uploaded.")
+                if (lang == "ru") "INTERNET нужен для поиска музыки в онлайн-каталогах и загрузки обложек/доступных записей. Также, только если вы включили участие в общем чарте, отправляется название трека и исполнитель после 30 секунд прослушивания. Локальные аудиофайлы не отправляются." else "INTERNET is used for the plugin catalog and, only if you opt in to the shared chart, to send a track title and artist after 30 seconds of listening. Audio, covers and files are never uploaded.")
             PermissionInfoCard(if (lang == "ru") "Уведомления" else "Notifications",
                 if (lang == "ru") "MPlayer не запрашивает отдельное разрешение POST_NOTIFICATIONS. Уведомление управления фоновой музыкой относится к системной службе воспроизведения Android. Его отображение регулируется настройками Android." else "MPlayer does not request the POST_NOTIFICATIONS permission. The background media playback notification belongs to Android's playback service and is controlled by Android notification settings.")
             Spacer(Modifier.height(8.dp))
