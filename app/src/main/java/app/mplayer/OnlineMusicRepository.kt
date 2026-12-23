@@ -32,9 +32,46 @@ object OnlineMusicRepository {
         val term = query.trim()
         if (term.length < 2) return@withContext emptyList()
         val results = mutableListOf<OnlineTrack>()
-        runCatching { searchArchive(term) }.getOrNull()?.let(results::addAll)
-        runCatching { searchProviderPages(term) }.getOrNull()?.let(results::addAll)
+        coroutineScope {
+            val apple = async { runCatching { searchAppleMusic(term) }.getOrDefault(emptyList()) }
+            val archive = async { runCatching { searchArchive(term) }.getOrDefault(emptyList()) }
+            val web = async { runCatching { searchProviderPages(term) }.getOrDefault(emptyList()) }
+            results.addAll(apple.await())
+            results.addAll(archive.await())
+            results.addAll(web.await())
+        }
         results.distinctBy { it.id }.take(50)
+    }
+
+    private fun searchAppleMusic(query: String): List<OnlineTrack> {
+        val endpoint = "https://itunes.apple.com/search?term=${enc(query)}&entity=song&limit=15"
+        val response = JSONObject(read(URL(endpoint)))
+        val items = response.optJSONArray("results") ?: return emptyList()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val trackId = item.optLong("trackId", -1L)
+                val title = item.optString("trackName").takeIf { it.isNotBlank() } ?: continue
+                val artist = item.optString("artistName")
+                val artwork = item.optString("artworkUrl100").takeIf { it.startsWith("https://") }
+                    ?.replace("100x100bb", "600x600bb")
+                val preview = item.optString("previewUrl").takeIf { it.startsWith("https://") }
+                val store = item.optString("trackViewUrl").takeIf { it.startsWith("https://") }
+                add(OnlineTrack(
+                    id = "apple:${if (trackId >= 0) trackId else title.hashCode()}",
+                    title = title,
+                    artist = artist,
+                    album = item.optString("collectionName"),
+                    artworkUrl = artwork,
+                    previewUrl = preview,
+                    storeUrl = store,
+                    fullUrl = null,
+                    downloadUrl = null,
+                    source = "Apple Music",
+                    durationMs = item.optLong("trackTimeMillis", 0L)
+                ))
+            }
+        }
     }
 
     private data class WebProvider(val name: String, val domain: String)
