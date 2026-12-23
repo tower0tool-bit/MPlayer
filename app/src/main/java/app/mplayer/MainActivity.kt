@@ -1441,7 +1441,7 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 @Composable
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
-    levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, waveformEnabled: Boolean, waveformSamples: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean,
+    levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, waveformEnabled: Boolean, waveformSamples: SnapshotStateList<Float>, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
     isFavorite: Boolean, allowTagEditing: Boolean, allowCoverEditing: Boolean, onSelectCover: () -> Unit, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onPreviousTrack: () -> Unit, onNextTrack: () -> Unit,
