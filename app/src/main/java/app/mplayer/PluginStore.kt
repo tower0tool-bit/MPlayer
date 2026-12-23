@@ -235,6 +235,7 @@ fun PluginStoreScreen(language:String,context:Context,onActivePluginsChanged:(Se
             Text(if(ru)"Из каталога: выбери категорию и нажми «Установить». Для каталога требуется Wi‑Fi." else "Catalog: choose a category and tap Install. Wi-Fi is required.")
             Text(if(ru)"Из ZIP: нажми «Импорт ZIP» и выбери архив с одним JSON-манифестом плагина." else "ZIP: tap Import ZIP and choose an archive containing one plugin JSON manifest.")
             Text(if(ru)"Из GitHub: нажми GitHub и вставь HTTPS-ссылку на JSON-файл пакета." else "GitHub: tap GitHub and paste an HTTPS link to a plugin JSON package.")
+            Text(if(ru)"Из Telegram: загляни в канал MPlayer Catalog — каталог дополнений MPlayer с описаниями плагинов, новыми версиями, обновлениями и инструкциями. Скачай ZIP-пакет из публикации и добавь его через «Импорт ZIP»." else "Telegram: visit MPlayer Catalog — a hub for MPlayer add-ons with plugin descriptions, new releases, updates and installation guides. Download a ZIP package from a post and add it with Import ZIP.")
             Text(if(ru)"MPlayer проверяет формат, версию среды, идентификатор и разрешённые возможности. Пакеты не запускают произвольный код." else "MPlayer validates the format, runtime, ID and allowed capabilities. Packages cannot execute arbitrary code.")
         }
     },confirmButton={TextButton(onClick={showHelp=false}){Text("OK")}},containerColor=Color(0xFF1A1524),titleContentColor=Color.White,textContentColor=Color(0xFFB9AEC9))
