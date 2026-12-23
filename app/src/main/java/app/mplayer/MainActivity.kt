@@ -820,11 +820,28 @@ private fun SettingsScreen(
         } else {
             ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
             Spacer(Modifier.height(22.dp))
-            Text(tr(lang,"language"),color=Muted,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-            Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).padding(5.dp)) {
-                listOf("ru" to tr(lang,"russian"),"en" to tr(lang,"english")).forEach { (code,label) ->
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if(lang==code) Accent else Color.Transparent).clickable { onLanguage(code) }.padding(13.dp),contentAlignment=Alignment.Center) { Text(label,color=if(lang==code) Color.White else Muted) }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(tr(lang, "language"), color = MainText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf("ru" to tr(lang, "russian"), "en" to tr(lang, "english")).forEach { (code, label) ->
+                            Box(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (lang == code) Accent else Panel2)
+                                    .clickable { onLanguage(code) }
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(label, color = if (lang == code) Color.White else MainText, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -931,39 +948,51 @@ private fun NowPlaying(
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val coverSide = minOf(maxWidth, maxHeight * if (showLyrics && lyricsEnabled) 0.48f else 0.66f)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(12.dp))
-                    CoverArt(
-                        cover,
-                        Modifier.size(coverSide).alpha(0.85f),
-                        20.dp,
-                        large = true
-                    )
-                    if (showLyrics && lyricsEnabled) {
-                        Spacer(Modifier.height(10.dp))
+                val lyricsVisible = showLyrics && lyricsEnabled
+                val lyricsSpace = if (lyricsVisible) 98.dp else 0.dp
+                val coverSide = minOf(maxWidth, (maxHeight - lyricsSpace).coerceAtLeast(0.dp) * 0.90f)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CoverArt(
+                            cover,
+                            Modifier.size(coverSide).alpha(0.88f),
+                            20.dp,
+                            large = true
+                        )
+                    }
+                    if (lyricsVisible) {
                         LyricsCoverPanel(
                             lyrics, lyricsLoading, position, language,
                             modifier = Modifier.fillMaxWidth().height(88.dp)
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
-                        }
-                        if (lyricsEnabled) {
-                            IconButton(onClick = { showLyrics = !showLyrics }) {
-                                Icon(Icons.Filled.TextFields, if (language == "ru") "Показать текст песни" else "Show lyrics",
-                                    tint = if (showLyrics) Accent else Muted)
-                            }
-                        }
-                        IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
-                    }
                 }
             }
-            Slider(value = progress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (lyricsEnabled) {
+                    IconButton(onClick = { showLyrics = !showLyrics }) {
+                        Icon(Icons.Filled.TextFields, if (language == "ru") "Показать текст песни" else "Show lyrics",
+                            tint = if (showLyrics) Accent else Muted)
+                    }
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent)
+                }
+            }
+            val smoothProgress by animateFloatAsState(
+                targetValue = progress,
+                animationSpec = tween(durationMillis = 480, easing = androidx.compose.animation.core.LinearEasing),
+                label = "smoothPlaybackProgress"
+            )
+            Slider(value = if (dragging) seek else smoothProgress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
                 onSeek((seek * duration).toLong()); dragging = false
             }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1096,11 +1125,11 @@ private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playi
         val width = (size.width - gap * (count - 1)) / count
         animated.forEachIndexed { index, value ->
             val edgeFade = ((minOf(index, count - 1 - index) + 1) / 6f).coerceIn(.04f, 1f)
-            val h = (size.height * .20f * value.coerceIn(.015f, 1f)).coerceAtLeast(2.dp.toPx())
+            val h = (size.height * .24f * value.coerceIn(.025f, 1f)).coerceAtLeast(3.dp.toPx())
             val x = index * (width + gap)
             drawRoundRect(
                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(Accent.copy(alpha = .015f), Accent.copy(alpha = .16f * edgeFade), Accent.copy(alpha = .025f)),
+                    colors = listOf(Accent.copy(alpha = .015f), Accent.copy(alpha = .25f * edgeFade), Accent.copy(alpha = .025f)),
                     startY = size.height * .38f,
                     endY = size.height * .94f
                 ),
