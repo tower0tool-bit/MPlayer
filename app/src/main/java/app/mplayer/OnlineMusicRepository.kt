@@ -38,7 +38,6 @@ object OnlineMusicRepository {
         results.distinctBy { it.id }.take(50)
     }
 
-
     private data class WebProvider(val name: String, val domain: String)
 
     private suspend fun searchProviderPages(query: String): List<OnlineTrack> = coroutineScope {
@@ -214,11 +213,11 @@ object OnlineMusicRepository {
         val html = runCatching { read(URL(link)) }.getOrNull().orEmpty()
         fun meta(property: String): String? {
             val patterns = listOf(
-                Regex("(?is)<meta[^>]+property=[\\"']$property[\\"'][^>]+content=[\\"'](.*?)[\\"'][^>]*>"),
-                Regex("(?is)<meta[^>]+content=[\\"'](.*?)[\\"'][^>]+property=[\\"']$property[\\"'][^>]*>")
+                Regex("""(?is)<meta[^>]+property=["']$property["'][^>]+content=["'](.*?)["'][^>]*>"""),
+                Regex("""(?is)<meta[^>]+content=["'](.*?)["'][^>]+property=["']$property["'][^>]*>""")
             )
             return patterns.firstNotNullOfOrNull { it.find(html)?.groupValues?.get(1) }
-                ?.replace("&amp;", "&")?.replace("&quot;", "\\"")?.trim()
+                ?.replace("&amp;", "&")?.replace("&quot;", "\"")?.trim()
         }
         val pageTitle = meta("og:title") ?: Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1)?.trim()
         val description = meta("og:description").orEmpty()
