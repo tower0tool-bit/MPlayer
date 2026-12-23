@@ -869,7 +869,7 @@ private fun SearchScreen(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (lang == "ru") "Apple: короткие превью • Internet Archive: полные записи с явно указанной свободной лицензией." else "Apple: short previews • Internet Archive: full recordings with an explicitly listed open license.",
+            if (lang == "ru") "Поиск по SoundCloud, VK, Яндекс Музыке, Звуку, Spotify и другим сайтам. Стрелка откроет страницу источника; скачивание доступно только там, где оно разрешено." else "Search SoundCloud, VK, Yandex Music, ZVUK, Spotify and more. Open source pages with the arrow; downloads are enabled only where permitted.",
             color = Muted, fontSize = 11.sp, lineHeight = 16.sp
         )
         Spacer(Modifier.height(12.dp))
@@ -885,8 +885,8 @@ private fun SearchScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.TravelExplore, null, tint = Accent, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(if (lang == "ru") "Найди музыку в интернете" else "Search for music online", color = MainText, fontWeight = FontWeight.SemiBold)
-                    Text(if (lang == "ru") "Введи название песни или исполнителя." else "Enter a song title or artist.", color = Muted, fontSize = 12.sp)
+                    Text(if (lang == "ru") "Найди музыку по всему интернету" else "Search music across the web", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text(if (lang == "ru") "Каталоги, музыкальные сервисы и открытые загрузки." else "Catalogues, streaming services and open downloads.", color = Muted, fontSize = 12.sp)
                 }
             }
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
