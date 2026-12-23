@@ -72,12 +72,13 @@ private fun readLimited(url:String):String {
 private fun validatePlugin(body:String):JSONObject {
     val j=JSONObject(body)
     require(j.optInt("schemaVersion")==2 && j.optString("runtime")=="mplayer-native-v1")
-    require(j.optString("id").matches(Regex("[a-z0-9_]{2,40}")))
+    val id=j.optString("id")
+    require(id.matches(Regex("[a-z0-9_]{2,40}")))
     require(j.optString("version").matches(Regex("[0-9A-Za-z.+_-]{1,32}")))
-    require(j.optString("feature") in SUPPORTED_FEATURES)
+    val feature=j.optString("feature")
+    require(SUPPORTED_FEATURES[id] == feature) { "No native implementation for this plugin" }
     val caps=j.optJSONArray("capabilities") ?: org.json.JSONArray()
-    val allowed=setOf("audio.equalizer","audio.visualizer","audio.bass_boost","audio.stereo_width","library.title_override","lyrics.lookup")
-    for(i in 0 until caps.length()) require(caps.optString(i) in allowed) { "Unsupported capability" }
+    for(i in 0 until caps.length()) require(caps.optString(i) in SUPPORTED_CAPABILITIES) { "Unsupported capability" }
     return j
 }
 private fun normalizeGithubUrl(raw:String):String {
