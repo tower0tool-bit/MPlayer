@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "runtime": "mplayer-native-v1",
+  "id": "waveform",
+  "name": "Waveform",
+  "version": "1.0.0",
+  "feature": "waveform",
+  "description": "Displays a live waveform captured from the playing audio session and allows seeking by tapping or dragging across the waveform.",
+  "capabilities": [
+    "visualizer.waveform"
+  ],
+  "settings": {
+    "fields": [
+      "live_waveform_capture",
+      "tap_to_seek",
+      "drag_to_seek"
+    ]
+  }
+}
