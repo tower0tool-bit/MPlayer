@@ -877,6 +877,20 @@ private fun SettingsScreen(
             Spacer(Modifier.height(18.dp))
             Text(if (lang == "ru") "Полосы частот" else "Frequency bands", color = Muted, fontSize = 13.sp)
             val bandNames = listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz")
+            val eqPresets = listOf(
+                (if (lang == "ru") "Ровный" else "Flat") to listOf(0f, 0f, 0f, 0f, 0f),
+                (if (lang == "ru") "Басы" else "Bass") to listOf(10f, 7f, 0f, -2f, -3f),
+                (if (lang == "ru") "Вокал" else "Vocal") to listOf(-3f, 0f, 6f, 8f, 3f),
+                (if (lang == "ru") "Высокие" else "Treble") to listOf(-4f, -2f, 0f, 6f, 10f)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                eqPresets.forEach { (name, values) ->
+                    TextButton(
+                        onClick = { values.forEachIndexed { index, value -> onEqBandChange(index, value) } },
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                    ) { Text(name, fontSize = 11.sp, maxLines = 1) }
+                }
+            }
             eqBands.forEachIndexed { index, value ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(bandNames[index], color = MainText, modifier = Modifier.width(66.dp), fontSize = 12.sp)
