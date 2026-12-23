@@ -924,7 +924,7 @@ private fun SettingsScreen(
             PermissionInfoCard(if (lang == "ru") "Воспроизведение в фоне" else "Background playback",
                 if (lang == "ru") "FOREGROUND_SERVICE и FOREGROUND_SERVICE_MEDIA_PLAYBACK нужны службе воспроизведения, чтобы музыка могла продолжать играть, когда приложение свёрнуто. Android показывает системное уведомление управления воспроизведением." else "FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK allow the playback service to keep music playing while the app is in the background. Android displays its media playback notification.")
             PermissionInfoCard(if (lang == "ru") "Интернет" else "Internet",
-                if (lang == "ru") "INTERNET используется магазином плагинов для загрузки каталога и описаний плагинов с GitHub. Музыка, обложки, локальные файлы и личные данные не отправляются в репозиторий MPlayer." else "INTERNET is used by the plugin store to retrieve its catalog and plugin descriptions from GitHub. Music, cover art, local files and personal data are not sent to the MPlayer repository.")
+                if (lang == "ru") "INTERNET нужен для каталога плагинов и, только если вы включили участие в общем чарте, для отправки названия трека и исполнителя после 30 секунд прослушивания. Аудио, обложки и файлы не отправляются." else "INTERNET is used for the plugin catalog and, only if you opt in to the shared chart, to send a track title and artist after 30 seconds of listening. Audio, covers and files are never uploaded.")
             PermissionInfoCard(if (lang == "ru") "Уведомления" else "Notifications",
                 if (lang == "ru") "MPlayer не запрашивает отдельное разрешение POST_NOTIFICATIONS. Уведомление управления фоновой музыкой относится к системной службе воспроизведения Android. Его отображение регулируется настройками Android." else "MPlayer does not request the POST_NOTIFICATIONS permission. The background media playback notification belongs to Android's playback service and is controlled by Android notification settings.")
             Spacer(Modifier.height(8.dp))
@@ -932,7 +932,7 @@ private fun SettingsScreen(
                 color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(7.dp))
             Text(if (lang == "ru")
-                "Музыка и выбранные файлы обрабатываются на устройстве. У MPlayer нет собственного сервера для хранения музыкальной библиотеки или профиля пользователя. Сетевое обращение предусмотрено для получения каталога плагинов с GitHub; оно не предназначено для передачи вашей музыки или личных данных. Вы можете пользоваться локальным проигрывателем без установки плагинов."
+                "Музыка и выбранные файлы обрабатываются на устройстве. При выключенном переключателе общего чарта статистика не отправляется. Если вы добровольно включите участие, после 30 секунд реального воспроизведения на сервер отправятся только название трека, исполнитель и случайный идентификатор установки для защиты от повторного учёта. Аудио, обложки и файлы не передаются. Участие можно отключить в любой момент."
                 else "Music and selected files are processed on your device. MPlayer has no own server for storing your music library or user profile. Network access is used to retrieve the plugin catalog from GitHub; it is not used to send your music or personal data. You can use the local player without installing plugins.",
                 color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             Spacer(Modifier.height(16.dp))
