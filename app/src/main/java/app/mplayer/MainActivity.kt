@@ -974,6 +974,7 @@ private fun NowPlaying(
             }
         }
     }
+    }
 
     if (showRename) AlertDialog(
         onDismissRequest = { showRename = false },
