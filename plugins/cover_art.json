@@ -2,10 +2,19 @@
   "schemaVersion": 2,
   "runtime": "mplayer-native-v1",
   "id": "cover_art",
-  "name": "Cover Art",
-  "version": "1.0.0",
+  "name": "Dynamic Cover Art",
+  "version": "1.1.0",
   "feature": "cover_art",
-  "description": "Finds missing album artwork online, caches results locally and lets you choose a cover image manually.",
-  "capabilities": ["cover_art.lookup"],
-  "settings": {"fields": ["automatic_lookup", "manual_selection", "local_cache"]}
+  "description": "Automatically finds and caches album artwork, supports manual cover selection, and creates a softly blurred, color-led player backdrop.",
+  "capabilities": [
+    "cover_art.lookup"
+  ],
+  "settings": {
+    "fields": [
+      "automatic_lookup",
+      "manual_selection",
+      "local_cache",
+      "blurred_player_backdrop"
+    ]
+  }
 }
