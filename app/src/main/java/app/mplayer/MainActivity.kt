@@ -910,81 +910,85 @@ private fun NowPlaying(
             detectVerticalDragGestures(onDragEnd = { if (drag > 90f) onBack(); drag = 0f }, onDragCancel = { drag = 0f }) { change, amount ->
                 if (amount > 0) drag += amount else if (drag > 0f) drag = (drag + amount).coerceAtLeast(0f)
             }
-        }.padding(horizontal = 22.dp).padding(top = 22.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
+        }.padding(horizontal = 22.dp).padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, tr(language, "back"), tint = MainText) }
+                }
+                Text(
+                    tr(language, "nowPlaying"),
+                    color = Muted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) {
+                        Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent)
+                    }
+                }
             }
-            Text(
-                tr(language, "nowPlaying"),
-                color = Muted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.5.sp,
-                modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) {
-                    Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val coverSide = minOf(maxWidth, maxHeight * if (showLyrics && lyricsEnabled) 0.48f else 0.66f)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(12.dp))
+                    CoverArt(
+                        cover,
+                        Modifier.size(coverSide).alpha(0.85f),
+                        20.dp,
+                        large = true
+                    )
+                    if (showLyrics && lyricsEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        LyricsCoverPanel(
+                            lyrics, lyricsLoading, position, language,
+                            modifier = Modifier.fillMaxWidth().height(88.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
+                        }
+                        if (lyricsEnabled) {
+                            IconButton(onClick = { showLyrics = !showLyrics }) {
+                                Icon(Icons.Filled.TextFields, if (language == "ru") "Показать текст песни" else "Show lyrics",
+                                    tint = if (showLyrics) Accent else Muted)
+                            }
+                        }
+                        IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
+                    }
+                }
+            }
+            Slider(value = progress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
+                onSeek((seek * duration).toLong()); dragging = false
+            }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(timeLabel(if (dragging) (seek * duration).toLong() else position), color = Muted, fontSize = 11.sp)
+                Text(timeLabel(duration), color = Muted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onSeek((position - 10_000L).coerceAtLeast(0L)) }) {
+                    Icon(Icons.Filled.Replay10, if (language == "ru") "Назад на 10 секунд" else "Back 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = onPreviousTrack) {
+                    Icon(Icons.Filled.SkipPrevious, if (language == "ru") "Предыдущий трек" else "Previous track", tint = MainText, modifier = Modifier.size(30.dp))
+                }
+                FilledIconButton(onClick = onToggle, modifier = Modifier.size(66.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent, contentColor = Color.White)) {
+                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, modifier = Modifier.size(36.dp))
+                }
+                IconButton(onClick = onNextTrack) {
+                    Icon(Icons.Filled.SkipNext, if (language == "ru") "Следующий трек" else "Next track", tint = MainText, modifier = Modifier.size(30.dp))
+                }
+                IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) {
+                    Icon(Icons.Filled.Forward10, if (language == "ru") "Вперёд на 10 секунд" else "Forward 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        CoverArt(
-            cover,
-            Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(1f).alpha(0.85f),
-            20.dp,
-            large = true
-        )
-        if (showLyrics && lyricsEnabled) {
-            Spacer(Modifier.height(12.dp))
-            LyricsCoverPanel(
-                lyrics, lyricsLoading, position, language,
-                modifier = Modifier.fillMaxWidth().height(96.dp)
-            )
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
-            }
-            if (lyricsEnabled) {
-                IconButton(onClick = { showLyrics = !showLyrics }) {
-                    Icon(Icons.Filled.TextFields, if (language == "ru") "Показать текст песни" else "Show lyrics",
-                        tint = if (showLyrics) Accent else Muted)
-                }
-            }
-            IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
-        }
-        Spacer(Modifier.weight(1f).height(18.dp))
-        Slider(value = progress, onValueChange = { seek = it; dragging = true }, onValueChangeFinished = {
-            onSeek((seek * duration).toLong()); dragging = false
-        }, enabled = duration > 0, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Panel2))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(timeLabel(if (dragging) (seek * duration).toLong() else position), color = Muted, fontSize = 11.sp)
-            Text(timeLabel(duration), color = Muted, fontSize = 11.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onSeek((position - 10_000L).coerceAtLeast(0L)) }) {
-                Icon(Icons.Filled.Replay10, if (language == "ru") "Назад на 10 секунд" else "Back 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
-            }
-            IconButton(onClick = onPreviousTrack) {
-                Icon(Icons.Filled.SkipPrevious, if (language == "ru") "Предыдущий трек" else "Previous track", tint = MainText, modifier = Modifier.size(30.dp))
-            }
-            FilledIconButton(onClick = onToggle, modifier = Modifier.size(66.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent, contentColor = Color.White)) {
-                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, modifier = Modifier.size(36.dp))
-            }
-            IconButton(onClick = onNextTrack) {
-                Icon(Icons.Filled.SkipNext, if (language == "ru") "Следующий трек" else "Next track", tint = MainText, modifier = Modifier.size(30.dp))
-            }
-            IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) {
-                Icon(Icons.Filled.Forward10, if (language == "ru") "Вперёд на 10 секунд" else "Forward 10 seconds", tint = MainText, modifier = Modifier.size(27.dp))
-            }
-        }
-    }
     }
 
     if (showRename) AlertDialog(
