@@ -205,6 +205,13 @@ fun MPlayerApp(player: ExoPlayer) {
         if (isNowPlaying) isNowPlaying = false else if (selectedTab != 0) selectedTab = 0
     }
     var cover by remember { mutableStateOf<Bitmap?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { imageUri ->
+            runCatching { context.contentResolver.takePersistableUriPermission(imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            cover = runCatching { context.contentResolver.openInputStream(imageUri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            selectedUri?.let { prefs.edit().putString("cover_uri_$it", imageUri.toString()).apply() }
+        }
+    }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var permission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
@@ -251,6 +258,14 @@ fun MPlayerApp(player: ExoPlayer) {
             .getStringSet("active", emptySet())?.toSet() ?: emptySet())
     }
     var lyricsResult by remember { mutableStateOf<LyricsResult?>(null) }
+    LaunchedEffect(selectedUri, selectedSong, artist, cover, "cover_art" in activePlugins) {
+        if (selectedUri != null && cover == null && "cover_art" in activePlugins) {
+            val saved = prefs.getString("cover_uri_$selectedUri", null)
+            val savedBitmap = saved?.let { runCatching { context.contentResolver.openInputStream(Uri.parse(it))?.use { stream -> BitmapFactory.decodeStream(stream) } }.getOrNull() }
+            if (savedBitmap != null) cover = savedBitmap
+            else cover = CoverArtRepository.findCover(context, selectedSong, artist)
+        }
+    }
     var lyricsLoading by remember { mutableStateOf(false) }
     LaunchedEffect(selectedSong, artist, selectedUri, "lyrics" in activePlugins) {
         lyricsResult = null
@@ -476,6 +491,8 @@ fun MPlayerApp(player: ExoPlayer) {
                                 lyricsEnabled = "lyrics" in activePlugins,
                                 isFavorite = selectedUri?.let { uri -> favoriteEntries.any { it.substringBefore("|") == uri } } == true,
                                 allowTagEditing = "tag_editor" in activePlugins,
+                                allowCoverEditing = "cover_art" in activePlugins,
+                                onSelectCover = { coverPicker.launch(arrayOf("image/*")) },
                                 onToggleFavorite = { selectedUri?.let { toggleFavorite(it, selectedSong, artist) } },
                                 onBack = { isNowPlaying = false },
                                 onToggle = { if (player.isPlaying) player.pause() else player.play() },
@@ -916,7 +933,7 @@ private fun SettingsActionCard(title:String,subtitle:String,selected:Boolean,mod
 private fun NowPlaying(
     title: String, artist: String, cover: Bitmap?, playing: Boolean, position: Long, duration: Long,
     levels: SnapshotStateList<Float>, visualizerEnabled: Boolean, language: String, lyrics: LyricsResult?, lyricsLoading: Boolean, lyricsEnabled: Boolean,
-    isFavorite: Boolean, allowTagEditing: Boolean, onToggleFavorite: () -> Unit,
+    isFavorite: Boolean, allowTagEditing: Boolean, allowCoverEditing: Boolean, onSelectCover: () -> Unit, onToggleFavorite: () -> Unit,
     onBack: () -> Unit, onToggle: () -> Unit,
     onPreviousTrack: () -> Unit, onNextTrack: () -> Unit,
     onSeek: (Long) -> Unit, onRename: (String) -> Unit
@@ -950,8 +967,11 @@ private fun NowPlaying(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) {
-                        Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent)
+                    Row {
+                        if (allowCoverEditing) IconButton(onClick = onSelectCover) { Icon(Icons.Filled.Image, if (language == "ru") "Выбрать обложку" else "Choose cover", tint = Accent) }
+                        if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) {
+                            Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent)
+                        }
                     }
                 }
             }
