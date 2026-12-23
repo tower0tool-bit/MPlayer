@@ -930,10 +930,10 @@ private fun NowPlaying(
                 }
             }
         }
-        Spacer(Modifier.height(38.dp))
+        Spacer(Modifier.height(18.dp))
         CoverArt(
             cover,
-            Modifier.fillMaxWidth().heightIn(max = 280.dp).aspectRatio(1f).alpha(0.85f),
+            Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(1f).alpha(0.85f),
             20.dp,
             large = true
         )
@@ -941,10 +941,10 @@ private fun NowPlaying(
             Spacer(Modifier.height(12.dp))
             LyricsCoverPanel(
                 lyrics, lyricsLoading, position, language,
-                modifier = Modifier.fillMaxWidth().height(112.dp)
+                modifier = Modifier.fillMaxWidth().height(96.dp)
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
