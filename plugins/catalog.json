@@ -48,6 +48,15 @@
       "feature": "tag_editor"
     },
     {
+      "id": "waveform",
+      "name": "Waveform",
+      "description": "Live audio waveform with tap and drag seeking on the Now Playing timeline.",
+      "version": "1.0.0",
+      "category": "Visual",
+      "manifest": "waveform.json",
+      "feature": "waveform"
+    },
+    {
       "id": "cover_art",
       "name": "Dynamic Cover Art",
       "description": "Automatically finds and caches album artwork, supports manual cover selection, and creates a softly blurred, color-led player backdrop.",
