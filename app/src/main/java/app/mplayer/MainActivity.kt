@@ -1033,7 +1033,7 @@ private fun SearchScreen(
 @Composable
 private fun WebDownloaderScreen(lang: String, source: String, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val startUrl = if (source == "hitmo") "https://hitmo.co/" else "https://www.jamendo.com/start"
+    val startUrl = if (source == "hitmo") "https://ru.hitmoxx.com/" else "https://www.jamendo.com/start"
     val sourceLabel = if (source == "hitmo") "Hitmo" else "Jamendo"
     var pageTitle by remember { mutableStateOf(sourceLabel) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -1046,7 +1046,7 @@ private fun WebDownloaderScreen(lang: String, source: String, onBack: () -> Unit
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, if (lang == "ru") "Назад" else "Back", tint = MainText) }
             Column(Modifier.weight(1f)) {
                 Text(pageTitle, color = MainText, fontWeight = FontWeight.SemiBold)
-                Text(if (source == "hitmo") "hitmo.co" else "jamendo.com", color = Muted, fontSize = 11.sp)
+                Text(if (source == "hitmo") "ru.hitmoxx.com" else "jamendo.com", color = Muted, fontSize = 11.sp)
             }
             IconButton(onClick = { webView?.reload() }) {
                 Icon(Icons.Filled.Refresh, if (lang == "ru") "Обновить" else "Reload", tint = Accent)
