@@ -1230,7 +1230,14 @@ private fun SettingsScreen(
     var panel by remember { mutableStateOf("") }
     val prefs = remember { context.getSharedPreferences("mplayer_settings", android.content.Context.MODE_PRIVATE) }
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
-        if (panel == "stats") {
+        if (panel == "profile") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, null, tint = MainText) }
+                ScreenHeader(if (lang == "ru") "Профиль MPlayer" else "MPlayer profile")
+            }
+            Spacer(Modifier.height(14.dp))
+            ProfileScreen(lang, context)
+        } else if (panel == "stats") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { panel = "" }) { Icon(Icons.Filled.ArrowBack, null, tint = MainText) }
                 ScreenHeader(if (lang == "ru") "Статистика" else "Statistics")
@@ -1344,6 +1351,15 @@ private fun SettingsScreen(
                 color = Muted, fontSize = 11.sp)
         } else {
             ScreenHeader(tr(lang,"settingsTitle"),tr(lang,"settings"))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Panel).clickable { panel = "profile" }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AccountCircle, null, tint = Accent, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (lang == "ru") "Мой профиль" else "My profile", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text(if (lang == "ru") "Аккаунт, имя и @username" else "Account, name and @username", color = Muted, fontSize = 11.sp)
+                }
+                Icon(Icons.Filled.ChevronRight, null, tint = Muted)
+            }
             Spacer(Modifier.height(22.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1785,4 +1801,115 @@ private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playi
 private fun timeLabel(ms: Long): String {
     val seconds = (ms / 1000L).coerceAtLeast(0L)
     return "%d:%02d".format(seconds / 60L, seconds % 60L)
+}
+
+
+@Composable
+private fun ProfileScreen(lang: String, context: android.content.Context) {
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var avatarUrl by remember { mutableStateOf("") }
+    var signedIn by remember { mutableStateOf(MPlayerAccountRepository.hasSession(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            busy = true
+            val profile = MPlayerAccountRepository.loadProfile(context)
+            if (profile != null) {
+                displayName = profile.displayName
+                username = profile.username
+                bio = profile.bio
+                avatarUrl = profile.avatarUrl
+            }
+            busy = false
+        }
+    }
+
+    if (!signedIn) {
+        Text(if (lang == "ru") "Войди или создай аккаунт MPlayer." else "Sign in or create your MPlayer account.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(value = email, onValueChange = { email = it.trim() }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Email") }, singleLine = true)
+        Spacer(Modifier.height(9.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (lang == "ru") "Пароль" else "Password") }, singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
+            if (email.isBlank() || password.length < 6) {
+                message = if (lang == "ru") "Укажи email и пароль не короче 6 символов." else "Enter an email and a password of at least 6 characters."
+            } else {
+                busy = true; message = ""
+                scope.launch {
+                    val result = MPlayerAccountRepository.signIn(context, email, password)
+                    busy = false
+                    if (result.isSuccess) signedIn = true
+                    else message = result.exceptionOrNull()?.message ?: "Sign in failed"
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (busy) "…" else if (lang == "ru") "Войти" else "Sign in")
+        }
+        OutlinedButton(onClick = {
+            if (email.isBlank() || password.length < 6) {
+                message = if (lang == "ru") "Укажи email и пароль не короче 6 символов." else "Enter an email and a password of at least 6 characters."
+            } else {
+                busy = true; message = ""
+                scope.launch {
+                    val result = MPlayerAccountRepository.signUp(context, email, password)
+                    busy = false
+                    if (result.isSuccess) {
+                        if (result.getOrNull() == true) signedIn = true
+                        else message = if (lang == "ru") "Аккаунт создан. Подтверди адрес по ссылке в письме, затем войди." else "Account created. Confirm your email using the link we sent, then sign in."
+                    } else message = result.exceptionOrNull()?.message ?: "Sign up failed"
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (lang == "ru") "Создать аккаунт" else "Create account")
+        }
+    } else {
+        Text(if (lang == "ru") "Настрой свой публичный профиль" else "Set up your public profile", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = displayName, onValueChange = { displayName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (lang == "ru") "Имя" else "Display name") }, singleLine = true)
+        Spacer(Modifier.height(9.dp))
+        OutlinedTextField(value = username, onValueChange = { username = it.lowercase().filter { c -> (c in 'a'..'z') || (c in '0'..'9') || c == '_' }.take(24) },
+            modifier = Modifier.fillMaxWidth(), label = { Text("@username") }, singleLine = true,
+            supportingText = { Text(if (lang == "ru") "Латинские буквы, цифры и _; от 3 до 24 символов." else "Letters, numbers and _; 3–24 characters.") })
+        Spacer(Modifier.height(9.dp))
+        OutlinedTextField(value = bio, onValueChange = { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (lang == "ru") "О себе" else "About") }, minLines = 2)
+        Spacer(Modifier.height(9.dp))
+        OutlinedTextField(value = avatarUrl, onValueChange = { avatarUrl = it.take(500) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (lang == "ru") "Ссылка на аватар (необязательно)" else "Avatar URL (optional)") }, singleLine = true)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
+            busy = true; message = ""
+            scope.launch {
+                val result = MPlayerAccountRepository.saveProfile(context, displayName, username, bio, avatarUrl)
+                busy = false
+                message = if (result.isSuccess) {
+                    if (lang == "ru") "Профиль сохранён." else "Profile saved."
+                } else result.exceptionOrNull()?.message ?: "Save failed"
+            }
+        }, modifier = Modifier.fillMaxWidth(), enabled = !busy && displayName.isNotBlank() && username.length >= 3) {
+            Text(if (busy) "…" else if (lang == "ru") "Сохранить профиль" else "Save profile")
+        }
+        TextButton(onClick = {
+            MPlayerAccountRepository.signOut(context)
+            signedIn = false; message = ""
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (lang == "ru") "Выйти из аккаунта" else "Sign out", color = Muted)
+        }
+    }
+    if (message.isNotBlank()) {
+        Spacer(Modifier.height(10.dp))
+        Text(message, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+    }
 }
