@@ -841,9 +841,11 @@ private fun SearchScreen(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var showWebDownloader by remember { mutableStateOf(false) }
+    var webSource by remember { mutableStateOf("hitmo") }
+    var showSourceWarning by remember { mutableStateOf(false) }
     if (showWebDownloader) {
         BackHandler(enabled = true) { showWebDownloader = false }
-        WebDownloaderScreen(lang = lang, onBack = { showWebDownloader = false })
+        WebDownloaderScreen(lang = lang, source = webSource, onBack = { showWebDownloader = false })
         return
     }
 
@@ -919,17 +921,51 @@ private fun SearchScreen(
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
             ) { Icon(Icons.Filled.Download, if (lang == "ru") "Найти трек по ссылке" else "Resolve link") }
         }
-        FilledTonalButton(
-            onClick = { showWebDownloader = true },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Accent.copy(alpha = 0.16f), contentColor = Accent),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Icon(Icons.Filled.Public, null)
-            Spacer(Modifier.width(9.dp))
-            Text(if (lang == "ru") "Открыть веб-загрузчик" else "Open web downloader")
-            Spacer(Modifier.weight(1f))
-            Icon(Icons.Filled.OpenInNew, null)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(
+                onClick = { webSource = "hitmo"; showSourceWarning = true },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Accent.copy(alpha = 0.16f), contentColor = Accent),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Filled.Public, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Hitmo", maxLines = 1)
+            }
+            FilledTonalButton(
+                onClick = { webSource = "jamendo"; showSourceWarning = true },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Accent.copy(alpha = 0.16f), contentColor = Accent),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Filled.LibraryMusic, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Jamendo", maxLines = 1)
+            }
+        }
+        if (showSourceWarning) {
+            AlertDialog(
+                onDismissRequest = { showSourceWarning = false },
+                title = { Text(if (webSource == "hitmo") "Сторонний источник Hitmo" else "Jamendo") },
+                text = {
+                    Text(
+                        if (webSource == "hitmo")
+                            "Вы открываете сторонний сайт Hitmo. MPlayer не проверяет права на размещение отдельных треков. Используйте только материалы, которые разрешено скачивать. Загрузка файлов с Hitmo в MPlayer отключена."
+                        else
+                            "Jamendo предоставляет музыку на условиях лицензий авторов. Перед скачиванием проверьте условия лицензии конкретной композиции."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSourceWarning = false; showWebDownloader = true }) {
+                        Text(if (lang == "ru") "Продолжить" else "Continue")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSourceWarning = false }) {
+                        Text(if (lang == "ru") "Отмена" else "Cancel")
+                    }
+                }
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -995,9 +1031,11 @@ private fun SearchScreen(
 }
 
 @Composable
-private fun WebDownloaderScreen(lang: String, onBack: () -> Unit) {
+private fun WebDownloaderScreen(lang: String, source: String, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pageTitle by remember { mutableStateOf(if (lang == "ru") "Веб-загрузчик" else "Web downloader") }
+    val startUrl = if (source == "hitmo") "https://hitmo.co/" else "https://www.jamendo.com/start"
+    val sourceLabel = if (source == "hitmo") "Hitmo" else "Jamendo"
+    var pageTitle by remember { mutableStateOf(sourceLabel) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     BackHandler(enabled = true) {
         val current = webView
@@ -1008,13 +1046,13 @@ private fun WebDownloaderScreen(lang: String, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, if (lang == "ru") "Назад" else "Back", tint = MainText) }
             Column(Modifier.weight(1f)) {
                 Text(pageTitle, color = MainText, fontWeight = FontWeight.SemiBold)
-                Text("oneforalldownloader.com", color = Muted, fontSize = 11.sp)
+                Text(if (source == "hitmo") "hitmo.co" else "jamendo.com", color = Muted, fontSize = 11.sp)
             }
             IconButton(onClick = { webView?.reload() }) {
                 Icon(Icons.Filled.Refresh, if (lang == "ru") "Обновить" else "Reload", tint = Accent)
             }
             IconButton(onClick = {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://oneforalldownloader.com/ru"))) }
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(startUrl))) }
             }) { Icon(Icons.Filled.OpenInBrowser, if (lang == "ru") "Открыть в браузере" else "Open in browser", tint = Muted) }
         }
         AndroidView(
@@ -1046,7 +1084,7 @@ private fun WebDownloaderScreen(lang: String, onBack: () -> Unit) {
                             return true
                         }
                     }
-                    setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                    if (source == "jamendo") setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                         runCatching {
                             val request = DownloadManager.Request(Uri.parse(url))
                             val cookies = CookieManager.getInstance().getCookie(url)
@@ -1067,7 +1105,7 @@ private fun WebDownloaderScreen(lang: String, onBack: () -> Unit) {
                             android.widget.Toast.makeText(ctx, if (lang == "ru") "Не удалось начать загрузку" else "Could not start download", android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
-                    loadUrl("https://oneforalldownloader.com/ru")
+                    loadUrl(startUrl)
                 }
             },
             update = { view -> webView = view }
