@@ -1,6 +1,14 @@
 package app.mplayer
 
 import android.Manifest
+import android.app.DownloadManager
+import android.os.Environment
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -832,6 +840,12 @@ private fun SearchScreen(
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    var showWebDownloader by remember { mutableStateOf(false) }
+    if (showWebDownloader) {
+        BackHandler(enabled = true) { showWebDownloader = false }
+        WebDownloaderScreen(lang = lang, onBack = { showWebDownloader = false })
+        return
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 22.dp)) {
         ScreenHeader(if (lang == "ru") "Поиск музыки" else "Music search",
@@ -905,6 +919,19 @@ private fun SearchScreen(
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Accent)
             ) { Icon(Icons.Filled.Download, if (lang == "ru") "Найти трек по ссылке" else "Resolve link") }
         }
+        FilledTonalButton(
+            onClick = { showWebDownloader = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Accent.copy(alpha = 0.16f), contentColor = Accent),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Filled.Public, null)
+            Spacer(Modifier.width(9.dp))
+            Text(if (lang == "ru") "Открыть веб-загрузчик" else "Open web downloader")
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Filled.OpenInNew, null)
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             if (lang == "ru") "Прямые аудиоссылки можно скачать. Ссылки стриминговых сервисов распознаются и используются для поиска доступных легальных версий; защищённые потоки не обходятся." else "Direct audio URLs can be downloaded. Streaming links are resolved to find permitted versions; protected streams are not bypassed.",
             color = Muted, fontSize = 11.sp, lineHeight = 16.sp
@@ -964,6 +991,87 @@ private fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WebDownloaderScreen(lang: String, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pageTitle by remember { mutableStateOf(if (lang == "ru") "Веб-загрузчик" else "Web downloader") }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    BackHandler(enabled = true) {
+        val current = webView
+        if (current?.canGoBack() == true) current.goBack() else onBack()
+    }
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, if (lang == "ru") "Назад" else "Back", tint = MainText) }
+            Column(Modifier.weight(1f)) {
+                Text(pageTitle, color = MainText, fontWeight = FontWeight.SemiBold)
+                Text("oneforalldownloader.com", color = Muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = { webView?.reload() }) {
+                Icon(Icons.Filled.Refresh, if (lang == "ru") "Обновить" else "Reload", tint = Accent)
+            }
+            IconButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://oneforalldownloader.com/ru"))) }
+            }) { Icon(Icons.Filled.OpenInBrowser, if (lang == "ru") "Открыть в браузере" else "Open in browser", tint = Muted) }
+        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    webView = this
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    settings.setSupportMultipleWindows(false)
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onReceivedTitle(view: WebView?, title: String?) {
+                            if (!title.isNullOrBlank()) pageTitle = title
+                        }
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                            if (url.isNullOrBlank()) return false
+                            val uri = Uri.parse(url)
+                            if (uri.scheme == "http" || uri.scheme == "https") return false
+                            return true
+                        }
+                    }
+                    setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                        runCatching {
+                            val request = DownloadManager.Request(Uri.parse(url))
+                            val cookies = CookieManager.getInstance().getCookie(url)
+                            if (!cookies.isNullOrBlank()) request.addRequestHeader("Cookie", cookies)
+                            if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
+                            request.setMimeType(mimeType)
+                            val filename = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                            request.setTitle(filename)
+                            request.setDescription(if (lang == "ru") "Загрузка через MPlayer" else "Downloading with MPlayer")
+                            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            request.setAllowedOverMetered(true)
+                            request.setAllowedOverRoaming(false)
+                            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                            val manager = ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager
+                            manager.enqueue(request)
+                            android.widget.Toast.makeText(ctx, if (lang == "ru") "Загрузка добавлена" else "Download started", android.widget.Toast.LENGTH_SHORT).show()
+                        }.onFailure {
+                            android.widget.Toast.makeText(ctx, if (lang == "ru") "Не удалось начать загрузку" else "Could not start download", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    loadUrl("https://oneforalldownloader.com/ru")
+                }
+            },
+            update = { view -> webView = view }
+        )
     }
 }
 
