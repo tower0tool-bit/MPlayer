@@ -54,18 +54,18 @@ object OnlineMusicRepository {
         providers.map { provider ->
             async(Dispatchers.IO) {
                 runCatching {
-                    val q = "site:\${provider.domain} \"$query\""
-                    val endpoint = "https://www.bing.com/search?format=rss&q=\${enc(q)}"
+                    val q = "site:${provider.domain} \"$query\""
+                    val endpoint = "https://www.bing.com/search?format=rss&q=${enc(q)}"
                     val xml = read(URL(endpoint))
                     Regex("(?is)<item>(.*?)</item>").findAll(xml).take(4).mapNotNull { match ->
                         val item = match.groupValues[1]
                         val title = xmlTag(item, "title")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         val link = xmlTag(item, "link")?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
                         val host = runCatching { URL(link).host.lowercase() }.getOrDefault("")
-                        if (host != provider.domain && !host.endsWith(".\${provider.domain}")) return@mapNotNull null
+                        if (host != provider.domain && !host.endsWith(".${provider.domain}")) return@mapNotNull null
                         val description = xmlTag(item, "description").orEmpty()
                         OnlineTrack(
-                            id = "web:\${provider.domain}:\${link.hashCode()}",
+                            id = "web:${provider.domain}:${link.hashCode()}",
                             title = title,
                             artist = description.take(180),
                             album = provider.name,
@@ -74,7 +74,7 @@ object OnlineMusicRepository {
                             storeUrl = link,
                             fullUrl = null,
                             downloadUrl = null,
-                            source = "Веб-поиск • \${provider.name}",
+                            source = "Веб-поиск • ${provider.name}",
                             durationMs = 0L
                         )
                     }.toList()
@@ -84,7 +84,7 @@ object OnlineMusicRepository {
     }
 
     private fun xmlTag(source: String, tag: String): String? {
-        val raw = Regex("(?is)<\$tag[^>]*>(.*?)</\$tag>").find(source)?.groupValues?.get(1) ?: return null
+        val raw = Regex("(?is)<$tag[^>]*>(.*?)</$tag>").find(source)?.groupValues?.get(1) ?: return null
         return raw.replace("<![CDATA[", "").replace("]]>", "")
             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&#39;", "'").trim()
