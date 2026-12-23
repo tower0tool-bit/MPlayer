@@ -180,6 +180,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MPlayerApp(player: ExoPlayer) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var splashVisible by remember { mutableStateOf(true) }
+    var splashWordRevealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(420)
+        splashWordRevealed = true
+        delay(1750)
+        splashVisible = false
+    }
     val hostActivity = context as? Activity
     // Request the fastest display mode actually exposed by this device.
     // Devices without a 185 Hz mode (for example, POCO F6) keep their own maximum.
@@ -443,6 +451,7 @@ fun MPlayerApp(player: ExoPlayer) {
         background = Bg, surface = Panel, primary = Accent,
         onBackground = MainText, onSurface = MainText
     )) {
+        Box(Modifier.fillMaxSize().background(Bg)) {
         Scaffold(
             modifier = Modifier.fillMaxSize().background(Bg),
             containerColor = Color.Transparent,
@@ -600,6 +609,73 @@ fun MPlayerApp(player: ExoPlayer) {
                 text = { Text(if (language == "ru") "Твой локальный музыкальный плеер. Добавляй музыку с устройства, создавай избранное и настраивай звучание. Файлы остаются на твоём устройстве." else "Your local music player. Add music from your device, build your favorites and tune the sound. Your files stay on your device.") },
                 confirmButton = { TextButton(onClick = { showFirstLaunchWelcome = false; prefs.edit().putBoolean("welcome_shown", true).apply() }) { Text(if (language == "ru") "Начать" else "Get started") } },
                 containerColor = Panel, titleContentColor = MainText, textContentColor = Muted)
+        }
+        if (splashVisible) {
+            MPlayerStartupSplash(revealWord = splashWordRevealed)
+        }
+        }
+    }
+}
+
+@Composable
+private fun MPlayerStartupSplash(revealWord: Boolean) {
+    val logoScale by animateFloatAsState(
+        targetValue = if (revealWord) 1f else 0.72f,
+        animationSpec = tween(900),
+        label = "startupLogoScale"
+    )
+    val logoAlpha by animateFloatAsState(
+        targetValue = if (revealWord) 1f else 0.35f,
+        animationSpec = tween(900),
+        label = "startupLogoAlpha"
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF050408)),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 66.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "M",
+                color = Color(0xFFEDE5F7),
+                fontSize = 39.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-2).sp
+            )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = revealWord,
+                enter = fadeIn(tween(520)) + androidx.compose.animation.expandHorizontally(tween(620))
+            ) {
+                Text(
+                    "Player",
+                    color = Color(0xFFEDE5F7),
+                    fontSize = 39.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-1.5).sp
+                )
+            }
+        }
+        Box(
+            modifier = Modifier.size(142.dp).alpha(logoAlpha),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.size(126.dp).background(
+                    Color(0xFF9B4DEB).copy(alpha = 0.12f),
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.PlayCircleFilled,
+                    contentDescription = "MPlayer",
+                    tint = Color(0xFFC58BFF),
+                    modifier = Modifier.size((88 * logoScale).dp)
+                )
+            }
         }
     }
 }
