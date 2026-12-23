@@ -1033,7 +1033,7 @@ private fun NowPlaying(
 @Composable
 private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: Long, language: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.fillMaxSize().background(Color(0xFF241B31)).padding(horizontal = 22.dp, vertical = 10.dp),
+        modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -1049,8 +1049,13 @@ private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: 
                 AnimatedContent(
                     targetState = activeIndex,
                     transitionSpec = {
-                        (fadeIn(tween(320)) + androidx.compose.animation.slideInVertically(tween(320)) { it / 5 }) togetherWith
-                            (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 5 })
+                        if (targetState >= initialState) {
+                            (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 5 }) togetherWith
+                                (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 5 })
+                        } else {
+                            (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { -it / 5 }) togetherWith
+                                (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { it / 5 })
+                        }
                     },
                     label = "lyricLineTransition",
                     modifier = Modifier.fillMaxWidth()
