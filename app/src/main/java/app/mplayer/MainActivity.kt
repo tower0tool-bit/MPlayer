@@ -904,12 +904,33 @@ private fun NowPlaying(
             if (allowTagEditing) IconButton(onClick = { edited = title; showRename = true }) { Icon(Icons.Filled.Edit, tr(language, "rename"), tint = Accent) }
         }
         Spacer(Modifier.height(12.dp))
-        CoverArt(cover, Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f).clip(RoundedCornerShape(20.dp)).alpha(0.85f), 20.dp, large = true)
+        AnimatedContent(
+            targetState = showLyrics,
+            transitionSpec = {
+                (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 14 }) togetherWith
+                    (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 14 })
+            },
+            label = "coverLyricsTransition",
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f)
+                .clip(RoundedCornerShape(20.dp)).alpha(0.85f)
+        ) { lyricsMode ->
+            if (lyricsMode) {
+                LyricsCoverPanel(lyrics, lyricsLoading, position, language)
+            } else {
+                CoverArt(cover, Modifier.fillMaxSize(), 20.dp, large = true)
+            }
+        }
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(artist.ifBlank { tr(language, "localFile") }, color = Muted, fontSize = 14.sp)
+            }
+            if (lyricsEnabled) {
+                IconButton(onClick = { showLyrics = !showLyrics }) {
+                    Icon(Icons.Filled.TextFields, if (language == "ru") "Показать текст песни" else "Show lyrics",
+                        tint = if (showLyrics) Accent else Muted)
+                }
             }
             IconButton(onClick = onToggleFavorite) { Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr(language, if (isFavorite) "unfavorite" else "favorite"), tint = Accent) }
         }
@@ -932,42 +953,9 @@ private fun NowPlaying(
             IconButton(onClick = { onSeek((position + 10_000L).coerceAtMost(duration)) }) { Icon(Icons.Filled.Forward10, null, tint = MainText, modifier = Modifier.size(30.dp)) }
         }
         Spacer(Modifier.height(12.dp))
-        if (lyricsEnabled) {
-            OutlinedButton(onClick = { showLyrics = true }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)) {
-                Icon(Icons.Filled.MusicNote, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (language == "ru") "Текст песни" else "Lyrics")
-                if (lyricsLoading) { Spacer(Modifier.width(8.dp)); CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp) }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.weight(1f, fill = true))
         FrequencyVisualizer(levels, playing)
     }
-
-    if (showLyrics) AlertDialog(
-        onDismissRequest = { showLyrics = false },
-        title = { Text(if (language == "ru") "Текст песни" else "Lyrics") },
-        text = {
-            if (lyricsLoading) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            } else if (lyrics == null) {
-                Text(if (language == "ru") "Текст не найден. Проверь название и исполнителя или попробуй позже." else "Lyrics not found. Check the track title and artist, or try again later.", color = Muted)
-            } else {
-                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    items(lyrics.lines) { line ->
-                        val activeLine = lyrics.synchronized && line.timeMs != null &&
-                            position >= line.timeMs && (lyrics.lines.firstOrNull { it.timeMs != null && it.timeMs > line.timeMs }?.timeMs?.let { position < it } ?: true)
-                        Text(line.text, color = if (activeLine) Accent else MainText,
-                            fontWeight = if (activeLine) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = if (activeLine) 16.sp else 14.sp, lineHeight = 21.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { showLyrics = false }) { Text(if (language == "ru") "Закрыть" else "Close") } },
-        containerColor = Panel, titleContentColor = MainText, textContentColor = Muted
-    )
 
     if (showRename) AlertDialog(
         onDismissRequest = { showRename = false },
@@ -977,6 +965,67 @@ private fun NowPlaying(
         dismissButton = { TextButton(onClick = { showRename = false }) { Text(tr(language, "cancel")) } },
         containerColor = Panel, titleContentColor = MainText, textContentColor = MainText
     )
+}
+
+@Composable
+private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: Long, language: String) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF241B31)).padding(horizontal = 22.dp, vertical = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            loading -> CircularProgressIndicator(color = Accent, strokeWidth = 2.dp)
+            lyrics == null || lyrics.lines.isEmpty() -> Text(
+                if (language == "ru") "Текст песни не найден" else "Lyrics not found",
+                color = MainText.copy(alpha = .72f), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            else -> {
+                val activeIndex = if (lyrics.synchronized) {
+                    lyrics.lines.indexOfLast { it.timeMs != null && it.timeMs <= position }.coerceAtLeast(0)
+                } else 0
+                AnimatedContent(
+                    targetState = activeIndex,
+                    transitionSpec = {
+                        (fadeIn(tween(320)) + androidx.compose.animation.slideInVertically(tween(320)) { it / 5 }) togetherWith
+                            (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 5 })
+                    },
+                    label = "lyricLineTransition",
+                    modifier = Modifier.fillMaxWidth()
+                ) { index ->
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        lyrics.lines.getOrNull(index - 1)?.let {
+                            Text(it.text, color = MainText.copy(alpha = .42f), fontSize = 14.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(14.dp))
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Accent.copy(alpha = .075f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCFADFF).copy(alpha = .24f))
+                        ) {
+                            Text(
+                                lyrics.lines[index].text,
+                                Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                color = Color.White, fontSize = 19.sp, lineHeight = 26.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        lyrics.lines.getOrNull(index + 1)?.let {
+                            Spacer(Modifier.height(14.dp))
+                            Text(it.text, color = MainText.copy(alpha = .42f), fontSize = 14.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
