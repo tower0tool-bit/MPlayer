@@ -442,7 +442,7 @@ fun MPlayerApp(player: ExoPlayer) {
                             output.forEachIndexed { i, value -> levels[i] = value }
                         }
                     }
-                }, Visualizer.getMaxCaptureRate(), false, true)
+                }, Visualizer.getMaxCaptureRate(), true, true)
                 effect.enabled = true
                 visualizer = effect
             } catch (_: Exception) { visualizer = null }
