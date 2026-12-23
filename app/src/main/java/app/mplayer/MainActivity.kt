@@ -930,7 +930,7 @@ private fun NowPlaying(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(38.dp))
         AnimatedContent(
             targetState = showLyrics,
             transitionSpec = {
