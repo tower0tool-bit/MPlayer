@@ -32,7 +32,6 @@ object OnlineMusicRepository {
         val term = query.trim()
         if (term.length < 2) return@withContext emptyList()
         val results = mutableListOf<OnlineTrack>()
-        runCatching { searchApple(term) }.getOrNull()?.let(results::addAll)
         runCatching { searchArchive(term) }.getOrNull()?.let(results::addAll)
         runCatching { searchProviderPages(term) }.getOrNull()?.let(results::addAll)
         results.distinctBy { it.id }.take(50)
@@ -87,32 +86,6 @@ object OnlineMusicRepository {
         return raw.replace("<![CDATA[", "").replace("]]>", "")
             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&#39;", "'").trim()
-    }
-
-    private fun searchApple(query: String): List<OnlineTrack> {
-        val url = URL("https://itunes.apple.com/search?term=${enc(query)}&entity=song&limit=18&country=rs")
-        val json = JSONObject(read(url))
-        val array = json.optJSONArray("results") ?: return emptyList()
-        return buildList {
-            for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
-                val preview = item.optString("previewUrl").takeIf { it.startsWith("https://") }
-                val title = item.optString("trackName").takeIf { it.isNotBlank() } ?: continue
-                add(OnlineTrack(
-                    id = "apple:${item.optLong("trackId")}",
-                    title = title,
-                    artist = item.optString("artistName"),
-                    album = item.optString("collectionName"),
-                    artworkUrl = item.optString("artworkUrl100").takeIf { it.startsWith("https://") },
-                    previewUrl = preview,
-                    storeUrl = item.optString("trackViewUrl").takeIf { it.startsWith("https://") },
-                    fullUrl = null,
-                    downloadUrl = null,
-                    source = "Apple каталог",
-                    durationMs = item.optLong("trackTimeMillis")
-                ))
-            }
-        }
     }
 
     private fun searchArchive(query: String): List<OnlineTrack> {
@@ -189,25 +162,8 @@ object OnlineMusicRepository {
             ))
         }
 
-        val appleId = Regex("/(\\d{6,})(?:[/?].*)?$").find(parsed.path)?.groupValues?.get(1)
-            ?: Regex("[?&]i=(\\d{6,})").find(parsed.query.orEmpty())?.groupValues?.get(1)
-        if (host.endsWith("music.apple.com") && appleId != null) {
-            val json = JSONObject(read(URL("https://itunes.apple.com/lookup?id=${enc(appleId)}&entity=song&country=rs")))
-            val item = json.optJSONArray("results")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull() }
-            if (item != null) {
-                val title = item.optString("trackName").ifBlank { "Apple Music track" }
-                val artist = item.optString("artistName")
-                val track = OnlineTrack(
-                    id = "apple-link:$appleId", title = title, artist = artist,
-                    album = item.optString("collectionName"),
-                    artworkUrl = item.optString("artworkUrl100").takeIf { it.startsWith("https://") },
-                    previewUrl = item.optString("previewUrl").takeIf { it.startsWith("https://") },
-                    storeUrl = link, fullUrl = null, downloadUrl = null,
-                    source = "Apple Music • распознано по ссылке", durationMs = item.optLong("trackTimeMillis")
-                )
-                val alternatives = runCatching { searchArchive("$title $artist") }.getOrDefault(emptyList())
-                return@withContext (alternatives + track).distinctBy { it.id }.take(20)
-            }
+        if (host.endsWith("music.apple.com")) {
+            throw IllegalArgumentException("Apple Music больше не поддерживается в поиске MPlayer")
         }
 
         val html = runCatching { read(URL(link)) }.getOrNull().orEmpty()
@@ -221,7 +177,7 @@ object OnlineMusicRepository {
         }
         val pageTitle = meta("og:title") ?: Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1)?.trim()
         val description = meta("og:description").orEmpty()
-        val cleanTitle = pageTitle?.replace(Regex("\\s*[|•–-]\\s*(Spotify|YouTube|SoundCloud|Apple Music|Яндекс Музыка|VK Музыка).*", RegexOption.IGNORE_CASE), "")?.trim()
+        val cleanTitle = pageTitle?.replace(Regex("\\s*[|•–-]\\s*(Spotify|YouTube|SoundCloud|Яндекс Музыка|VK Музыка).*", RegexOption.IGNORE_CASE), "")?.trim()
         if (cleanTitle.isNullOrBlank()) {
             return@withContext listOf(OnlineTrack(
                 id = "link:${link.hashCode()}", title = "Ссылка на музыкальную площадку",
@@ -230,7 +186,6 @@ object OnlineMusicRepository {
                 durationMs = 0L
             ))
         }
-        val catalog = runCatching { searchApple(cleanTitle) }.getOrDefault(emptyList())
         val archive = runCatching { searchArchive(cleanTitle) }.getOrDefault(emptyList())
         val sourceTrack = OnlineTrack(
             id = "link:${link.hashCode()}", title = cleanTitle,
@@ -239,7 +194,7 @@ object OnlineMusicRepository {
             previewUrl = null, storeUrl = link, fullUrl = null, downloadUrl = null,
             source = "Ссылка • распознано по странице", durationMs = 0L
         )
-        (archive + catalog + sourceTrack).distinctBy { it.id }.take(25)
+        (archive + sourceTrack).distinctBy { it.id }.take(25)
     }
 
     suspend fun loadArtwork(url: String): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
