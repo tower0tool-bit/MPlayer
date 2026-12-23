@@ -923,7 +923,7 @@ private fun NowPlaying(
                     (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 14 })
             },
             label = "coverLyricsTransition",
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(1f)
+            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).aspectRatio(1f)
                 .clip(RoundedCornerShape(20.dp)).alpha(0.85f)
         ) { lyricsMode ->
             if (lyricsMode) {
