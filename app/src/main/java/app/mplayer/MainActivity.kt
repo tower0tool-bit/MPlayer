@@ -959,7 +959,7 @@ private fun NowPlaying(
                 val lyricsVisible = showLyrics && lyricsEnabled
                 // Reserve a little extra room below the lyrics panel so it sits
                 // visibly higher between the cover and the playback controls.
-                val lyricsSpace = if (lyricsVisible) 130.dp else 0.dp
+                val lyricsSpace = if (lyricsVisible) 166.dp else 0.dp
                 val coverSide = minOf(maxWidth, (maxHeight - lyricsSpace).coerceAtLeast(0.dp) * 0.90f)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
@@ -976,7 +976,7 @@ private fun NowPlaying(
                     if (lyricsVisible) {
                         LyricsCoverPanel(
                             lyrics, lyricsLoading, position, language,
-                            modifier = Modifier.fillMaxWidth().height(88.dp)
+                            modifier = Modifier.fillMaxWidth().height(124.dp)
                         )
                         Spacer(Modifier.height(32.dp))
                     }
@@ -1044,7 +1044,7 @@ private fun NowPlaying(
 @Composable
 private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: Long, language: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 10.dp),
+        modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -1055,17 +1055,17 @@ private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: 
             )
             else -> {
                 val activeIndex = if (lyrics.synchronized) {
-                    lyrics.lines.indexOfLast { it.timeMs != null && it.timeMs <= position }.coerceAtLeast(0)
+                    lyrics.lines.indexOfLast { line -> line.timeMs?.let { it <= position } == true }.coerceAtLeast(0)
                 } else 0
                 AnimatedContent(
                     targetState = activeIndex,
                     transitionSpec = {
                         if (targetState >= initialState) {
-                            (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { it / 5 }) togetherWith
-                                (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 5 })
+                            (fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(220)) { it / 6 }) togetherWith
+                                (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { -it / 6 })
                         } else {
-                            (fadeIn(tween(260)) + androidx.compose.animation.slideInVertically(tween(260)) { -it / 5 }) togetherWith
-                                (fadeOut(tween(220)) + androidx.compose.animation.slideOutVertically(tween(220)) { it / 5 })
+                            (fadeIn(tween(220)) + androidx.compose.animation.slideInVertically(tween(220)) { -it / 6 }) togetherWith
+                                (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 6 })
                         }
                     },
                     label = "lyricLineTransition",
@@ -1077,21 +1077,22 @@ private fun LyricsCoverPanel(lyrics: LyricsResult?, loading: Boolean, position: 
                         verticalArrangement = Arrangement.Center
                     ) {
                         lyrics.lines.getOrNull(index - 1)?.let {
-                            Text(it.text, color = MainText.copy(alpha = .42f), fontSize = 14.sp,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(14.dp))
+                            Text(it.text, color = MainText.copy(alpha = .28f), fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(5.dp))
                         }
                         Text(
-                            lyrics.lines[index].text,
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            color = Color.White, fontSize = 19.sp, lineHeight = 26.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            lyrics.lines.getOrNull(index)?.text.orEmpty(),
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                            color = Color.White, fontSize = 18.sp, lineHeight = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                         lyrics.lines.getOrNull(index + 1)?.let {
-                            Spacer(Modifier.height(14.dp))
-                            Text(it.text, color = MainText.copy(alpha = .42f), fontSize = 14.sp,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(5.dp))
+                            Text(it.text, color = MainText.copy(alpha = .28f), fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1132,21 +1133,34 @@ private fun BackgroundSpectrumVisualizer(levels: SnapshotStateList<Float>, playi
         if (count == 0) return@Canvas
         val gap = 3.dp.toPx()
         val width = (size.width - gap * (count - 1)) / count
-        val baseline = size.height * .79f
+        // Keep the spectrum around a slightly lowered center line. The lower
+        // reflection is deliberately shorter so it stays behind the controls.
+        val baseline = size.height * .62f
         animated.forEachIndexed { index, value ->
             val edgeFade = ((minOf(index, count - 1 - index) + 1) / 5f).coerceIn(.18f, 1f)
             val normalized = value.coerceIn(.025f, 1f)
-            val h = (size.height * (.12f + .34f * normalized)).coerceAtLeast(4.dp.toPx())
+            val upperHeight = (size.height * (.07f + .22f * normalized)).coerceAtLeast(3.dp.toPx())
+            val lowerHeight = upperHeight * .42f
             val x = index * (width + gap)
             drawRoundRect(
                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(Accent.copy(alpha = .62f * edgeFade), Accent.copy(alpha = .38f * edgeFade), Accent.copy(alpha = .10f * edgeFade)),
-                    startY = baseline - h,
+                    colors = listOf(Accent.copy(alpha = .42f * edgeFade), Accent.copy(alpha = .24f * edgeFade), Accent.copy(alpha = .07f * edgeFade)),
+                    startY = baseline - upperHeight,
                     endY = baseline
                 ),
-                topLeft = androidx.compose.ui.geometry.Offset(x, baseline - h),
-                size = androidx.compose.ui.geometry.Size(width, h),
+                topLeft = androidx.compose.ui.geometry.Offset(x, baseline - upperHeight),
+                size = androidx.compose.ui.geometry.Size(width, upperHeight),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2, width / 2)
+            )
+            drawRoundRect(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(Accent.copy(alpha = .20f * edgeFade), Accent.copy(alpha = .06f * edgeFade)),
+                    startY = baseline,
+                    endY = baseline + lowerHeight
+                ),
+                topLeft = androidx.compose.ui.geometry.Offset(x, baseline),
+                size = androidx.compose.ui.geometry.Size(width, lowerHeight),
+                cornerRadius = androidx.compose.ui.graphics.CornerRadius(width / 2, width / 2)
             )
         }
     }
