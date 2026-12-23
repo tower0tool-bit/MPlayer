@@ -49,10 +49,10 @@
     },
     {
       "id": "cover_art",
-      "name": "Cover Art",
-      "description": "Finds missing album artwork online, caches results locally and lets you choose a cover image manually.",
-      "version": "1.0.0",
-      "category": "Library",
+      "name": "Dynamic Cover Art",
+      "description": "Automatically finds and caches album artwork, supports manual cover selection, and creates a softly blurred, color-led player backdrop.",
+      "version": "1.1.0",
+      "category": "Visual",
       "manifest": "cover_art.json",
       "feature": "cover_art"
     },
